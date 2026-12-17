@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070c13">
+  <title>Tenmireika — Карта знаний</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="data.js"></script>
+  <script defer src="graph.js"></script>
+  <script defer src="chat.js"></script>
+</head>
+<body>
+  <main>
+    <section class="atlas" aria-label="Карта знаний">
+      <header>
+        <img src="logo.svg" width="35" height="35" alt="">
+        <h1>Tenmireika</h1>
+        <span class="divider"></span><span class="map-title">Карта знаний</span>
+        <div class="space"></div>
+        <button id="search" data-icon="search" aria-label="Поиск по карте"></button>
+        <button id="expand" data-icon="expand" aria-label="Развернуть карту"></button>
+        <button class="mobile" id="showChat" data-icon="chat">Чат</button>
+      </header>
+      <div id="view">
+        <canvas id="graph" tabindex="0" aria-label="Интерактивная карта. Используйте стрелки для перемещения, плюс и минус для масштаба. Для выбора раздела откройте поиск."></canvas>
+        <div id="tooltip" hidden></div>
+        <div id="selection" hidden>
+          <button id="discuss" data-icon="chat"></button>
+          <button id="clear" data-icon="close" aria-label="Снять выделение"></button>
+        </div>
+        <div class="status"><i></i><span id="total"></span><span class="dot">·</span><span id="count"></span></div>
+        <div class="zoom">
+          <div class="group">
+            <button id="minus" data-icon="minus" aria-label="Уменьшить"></button>
+            <button id="percent" aria-label="Масштаб 100%">100%</button>
+            <button id="plus" data-icon="plus" aria-label="Увеличить"></button>
+          </div>
+          <button id="reset" data-icon="center" aria-label="Вернуть карту в центр"></button>
+        </div>
+      </div>
+    </section>
+    <section class="chat" aria-label="Чат">
+      <header>
+        <button class="mobile" id="back" data-icon="back" aria-label="К карте"></button>
+        <span class="chat-icon" data-icon="chat"></span><h2>Чат</h2>
+        <div class="space"></div>
+        <button id="history" data-icon="history" aria-label="История чатов"></button>
+        <button id="new" data-icon="new" aria-label="Новый чат"></button>
+      </header>
+      <div id="feed">
+        <div id="welcome">
+          <canvas width="420" height="420" id="orb" aria-hidden="true"></canvas>
+          <h3>С чего начнём?</h3>
+          <p>Задайте вопрос по карте знаний<br>или выберите раздел на карте</p>
+          <div id="suggestions">
+            <button data-icon="layers">Что есть на карте?</button>
+            <button data-icon="network">Покажи связи между разделами</button>
+            <button data-icon="bulb">Предложи идею для проекта</button>
+          </div>
+        </div>
+        <div id="messages" role="log" aria-live="polite"></div>
+      </div>
+      <form id="composer">
+        <div id="attachment" hidden><span></span><button type="button" id="remove" data-icon="close" aria-label="Удалить файл"></button></div>
+        <textarea rows="1" id="query" placeholder="Напишите сообщение..." aria-label="Сообщение" maxlength="4000"></textarea>
+        <div class="tools">
+          <input type="file" id="file" accept=".txt,.md,.csv,.json,text/plain" hidden>
+          <button type="button" id="attach" data-icon="clip" aria-label="Прикрепить текстовый файл"></button>
+          <button type="button" id="scope" data-icon="globe"><span>Вся карта</span><span data-icon="down"></span></button>
+          <div class="space"></div>
+          <button type="submit" id="send" data-icon="up" aria-label="Отправить"></button>
+        </div>
+      </form>
+    </section>
+  </main>
+  <dialog>
+    <div class="dialog-head"><h2></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
+    <input id="filter" type="search" placeholder="Найти раздел или тему" aria-label="Поиск">
+    <div id="results"></div>
+  </dialog>
+</body>
+</html>
