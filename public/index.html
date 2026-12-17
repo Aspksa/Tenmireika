@@ -10,6 +10,7 @@
   <script defer src="data.js"></script>
   <script defer src="graph.js"></script>
   <script defer src="chat.js"></script>
+  <script defer src="settings.js"></script>
 </head>
 <body>
   <main>
@@ -20,6 +21,7 @@
         <span class="divider"></span><span class="map-title">Карта знаний</span>
         <div class="space"></div>
         <button id="search" data-icon="search" aria-label="Поиск по карте"></button>
+        <button id="settings" data-icon="settings" aria-label="Настройки проекта"></button>
         <button id="expand" data-icon="expand" aria-label="Развернуть карту"></button>
         <button class="mobile" id="showChat" data-icon="chat">Чат</button>
       </header>
@@ -44,7 +46,7 @@
     <section class="chat" aria-label="Чат">
       <header>
         <button class="mobile" id="back" data-icon="back" aria-label="К карте"></button>
-        <span class="chat-icon" data-icon="chat"></span><h2>Чат</h2><span id="mode" hidden></span>
+        <span class="chat-icon" data-icon="chat"></span><h2>Чат</h2><button id="mode" hidden aria-label="Настройки Cloud.ru"></button>
         <div class="space"></div>
         <button id="history" data-icon="history" aria-label="История чатов"></button>
         <button id="new" data-icon="new" aria-label="Новый чат"></button>
@@ -81,5 +83,36 @@
     <input id="filter" type="search" placeholder="Найти раздел или тему" aria-label="Поиск">
     <div id="results"></div>
   </dialog>
+  <dialog id="preferences" aria-labelledby="prefTitle">
+    <div class="dialog-head">
+      <h2 id="prefTitle">Настройки проекта</h2>
+      <button id="closePrefs" data-icon="close" aria-label="Закрыть настройки"></button>
+    </div>
+    <p id="demoWarning" hidden>Для настройки Cloud.ru запустите Tenmireika.bat и откройте настройки в появившемся окне браузера.</p>
+    <form id="cloudForm" autocomplete="off" hidden>
+      <div class="provider">
+        <span data-icon="cloud"></span>
+        <div><strong>Cloud.ru</strong><small>Foundation Models</small></div>
+        <label class="toggle"><input id="enabled" type="checkbox" role="switch" aria-label="Использовать Cloud.ru"><span></span></label>
+      </div>
+      <label for="apiKey">API-ключ</label>
+      <input id="apiKey" type="password" maxlength="8192" autocomplete="new-password" spellcheck="false" aria-describedby="storageInfo">
+      <p id="storageInfo"></p>
+      <div class="row">
+        <label for="models">Модель чата</label>
+        <button type="button" id="reloadModels" data-icon="refresh" aria-label="Обновить список моделей"></button>
+      </div>
+      <select id="models"></select>
+      <input id="manualModel" aria-label="Идентификатор модели" placeholder="Например, openai/gpt-oss-20b" maxlength="200" hidden>
+      <p id="catalogStatus" role="status"></p>
+      <p id="billing">Cloud.ru может взимать плату за запросы. Доступ к модели проверяется при отправке сообщения.</p>
+      <p id="prefError" role="alert" hidden></p>
+      <div class="row actions">
+        <button id="forgetKey" type="button" hidden>Удалить ключ</button>
+        <button id="savePrefs" type="submit">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
 </body>
 </html>

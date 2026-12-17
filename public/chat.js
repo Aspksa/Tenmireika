@@ -35,7 +35,7 @@ const query = $('query');
 const storageKey = 'tenmireika.chats.v1';
 let chats = [], current, attachment;
 const serverMode = document.body.dataset.server === 'local';
-let cloudModel, busy = false;
+let cloudModel, preferences, busy = false;
 
 function notice(text) {
   $('notice').textContent = text;
@@ -43,7 +43,7 @@ function notice(text) {
 }
 function setBusy(value) {
   busy = value;
-  for (const id of ['new','history','send','discuss','query','attach','remove']) {
+  for (const id of ['settings','mode','new','history','send','discuss','query','attach','remove']) {
     $(id).disabled = value;
   }
   document.querySelectorAll('#suggestions button').forEach(button => button.disabled = value);
@@ -61,16 +61,20 @@ async function api(path, body) {
   if (!response.ok) throw new Error(result.error || 'Ошибка сервера.');
   return result;
 }
+function applySettings({model, selectedModel, hasKey, savedKey, windows, readError}) {
+  preferences = {selectedModel, hasKey, savedKey, windows, readError};
+  cloudModel = model;
+  $('mode').hidden = false;
+  $('mode').textContent = model ? 'Cloud.ru' : 'Локально';
+  $('mode').title = model ? model + ' · Настройки проекта' : 'Настройки проекта';
+}
 async function initializeChat() {
   if (serverMode) {
     setBusy(true);
     try {
       const state = await api('state');
       chats = state.chats;
-      cloudModel = state.model;
-      $('mode').hidden = false;
-      $('mode').textContent = cloudModel ? 'Cloud.ru' : 'Локально';
-      $('mode').title = cloudModel ? cloudModel + ' · История в SQLite' : 'История в SQLite';
+      applySettings(state);
     } catch (error) {
       notice(error.message + ' Обновите страницу.');
       return;
@@ -175,7 +179,7 @@ $('filter').onkeydown = e => {
   }
 };
 document.addEventListener('keydown', e => {
-  if (dialog.open) return;
+  if (dialog.open || $('preferences').open) return;
   if (e.key === 'Escape') {
     if (main.classList.contains('wide')) expand();
     else if (mobile.matches && main.classList.contains('talking')) $('back').click();

@@ -21,6 +21,9 @@ const sections = [
 }));
 
 const icons = {
+  settings: '<path d="M10 2h4l.6 2.5 2 .9L19 4.2l2 3.5-1.9 1.8.2 2.5-.2 2.5 1.9 1.8-2 3.5-2.4-1.2-2 .9L14 22h-4l-.6-2.5-2-.9L5 19.8l-2-3.5 1.9-1.8L4.7 12l.2-2.5L3 7.7l2-3.5 2.4 1.2 2-.9Z"/><circle cx="12" cy="12" r="3.5"/>',
+  cloud: '<path d="M6 19a5 5 0 0 1-1-9.9 7 7 0 0 1 13.7 1.2A4.4 4.4 0 0 1 18 19Z"/>',
+  refresh: '<path d="M21 5v6h-6M3 19v-6h6M4 8a9 9 0 0 1 16.8 2M20 16a9 9 0 0 1-16.8-2"/>',
   search: '<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>',
   expand: '<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>',
   shrink: '<path d="M4 8h4V4m8 0v4h4M4 16h4v4m8 0v-4h4"/>',

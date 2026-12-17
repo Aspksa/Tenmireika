@@ -14,6 +14,8 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
+from project_settings import ProjectSettings, valid_model
+
 PUBLIC = Path(__file__).resolve().parent / 'public'
 DATABASE = PUBLIC.parent / 'data' / 'tenmireika.sqlite3'
 ENDPOINT = 'https://foundation-models.api.cloud.ru/v1/chat/completions'
@@ -22,7 +24,7 @@ ASSETS = {
     'index.html': 'text/html; charset=utf-8',
     'logo.svg': 'image/svg+xml',
     'style.css': 'text/css; charset=utf-8',
-    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'chat')},
+    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'chat', 'settings')},
 }
 
 
@@ -89,6 +91,31 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def chat_models():
+    # The public catalogue does not require the user's API key.
+    request = Request('https://foundation-models.api.cloud.ru/v1/models')
+    try:
+        with build_opener(NoRedirect).open(request, timeout=12) as response:
+            entries = json.load(response)['data']
+        models = set()
+        for item in entries:
+            if not isinstance(item, dict) or not valid_model(item.get('id')):
+                continue
+            metadata = item.get('metadata') or {}
+            endpoints = metadata.get('endpoints') or []
+            if endpoints and not any(endpoint.get('path') == '/v1/chat/completions'
+                                     for endpoint in endpoints):
+                continue
+            if not endpoints and metadata.get('type') not in ('llm', None):
+                continue
+            models.add(item['id'])
+        if models:
+            return sorted(models, key=str.casefold)
+    except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    raise ClientError(502, 'Каталог Cloud.ru недоступен. Можно указать модель вручную.')
+
+
 def completion(key, model, messages):
     payload = {'model': model, 'messages': messages, 'max_tokens': 2048, 'stream': False}
     request = Request(ENDPOINT, json.dumps(payload).encode(), headers={
@@ -105,10 +132,10 @@ def completion(key, model, messages):
     except HTTPError as exc:
         errors = {
             400: 'Проверьте модель и длину сообщения.',
-            401: 'Ключ не принят. Перезапустите Tenmireika и введите API-ключ заново.',
+            401: 'Ключ не принят. Замените API-ключ в настройках проекта.',
             402: 'Проверьте баланс проекта.',
             403: 'Проверьте права ключа на доступ к модели.',
-            404: 'Модель недоступна. Проверьте CLOUD_RU_MODEL.',
+            404: 'Модель недоступна. Выберите другую модель в настройках проекта.',
             429: 'Достигнут лимит запросов. Повторите попытку позже.',
         }
         exc.close()
@@ -190,10 +217,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/state':
                 with closing(sqlite3.connect(self.server.database)) as db:
                     return self.json(200, {
-                        'model': self.server.model if self.server.key else None,
+                        **self.server.settings.public(),
                         'chats': history(db),
                     })
-        if self.command == 'POST' and path == '/api/turn':
+            if path == '/api/models':
+                return self.json(200, {'models': chat_models()})
+        if self.command == 'POST' and path in ('/api/turn', '/api/settings'):
             if (self.headers.get('Origin') != 'http://' + host or
                     self.headers.get_content_type() != 'application/json'):
                 raise ClientError(403, 'Запрос отклонён.')
@@ -201,8 +230,16 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 100000:
                 raise ClientError(413, 'Слишком большой запрос.')
             data = json.loads(self.rfile.read(length))
+            if path == '/api/settings':
+                try:
+                    self.server.settings.update(data)
+                except ValueError:
+                    raise ClientError(400, 'Проверьте API-ключ и идентификатор модели.') from None
+                except OSError:
+                    raise ClientError(500, 'Не удалось сохранить настройки в папке data.') from None
+                return self.json(200, self.server.settings.public())
             with closing(sqlite3.connect(self.server.database)) as db:
-                turn = process_turn(db, data, self.server.key, self.server.model)
+                turn = process_turn(db, data, *self.server.settings.snapshot())
             return self.json(200, turn)
         raise ClientError(404, 'Страница не найдена.')
 
@@ -223,8 +260,7 @@ def create_server(port, database, key='', model=DEFAULT_MODEL):
     initialize(database)
     server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     server.database = database
-    server.key = key
-    server.model = model
+    server.settings = ProjectSettings(database.with_suffix('.cloud.json'), key, model)
     return server
 
 
@@ -244,7 +280,8 @@ def main():
     try:
         with create_server(args.port, DATABASE, key, model) as server:
             url = f'http://127.0.0.1:{server.server_port}/'
-            print('Cloud.ru — ' + model if key else 'Локальный режим')
+            active_key, active_model = server.settings.snapshot()
+            print('Cloud.ru — ' + active_model if active_key else 'Локальный режим')
             print(f'{url}  Для остановки нажмите Ctrl+C.')
             if args.open:
                 webbrowser.open(url)

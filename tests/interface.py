@@ -53,6 +53,52 @@ def check_cloud(page):
 
 
 
+def check_settings(page):
+    with running_server() as url, patch('server.chat_models') as catalog, \
+            patch('server.completion') as completion:
+        catalog.return_value = ['provider/model-a', 'provider/model-b']
+        completion.return_value = 'Готово'
+        page.goto(url)
+        page.click('#settings')
+        page.fill('#apiKey', 'sample-secret')
+        expect(page.locator('#enabled')).to_be_checked()
+        page.select_option('#models', 'provider/model-a')
+        page.click('#savePrefs')
+        expect(page.locator('#preferences')).not_to_be_visible()
+        expect(page.locator('#mode')).to_have_text('Cloud.ru')
+        page.reload()
+        expect(page.locator('#mode')).to_have_text('Cloud.ru')
+        page.click('#mode')
+        expect(page.locator('#apiKey')).to_have_value('')
+        expect(page.locator('#models')).to_have_value('provider/model-a')
+        page.select_option('#models', 'provider/model-b')
+        page.click('#savePrefs')
+        expect(page.locator('#preferences')).not_to_be_visible()
+        page.fill('#query', 'Проверка')
+        page.click('#send')
+        expect(page.locator('#messages')).to_contain_text('Готово')
+        assert completion.call_args.args[:2] == ('sample-secret', 'provider/model-b')
+        assert 'sample-secret' not in page.request.get(url + '/api/state').text()
+        assert 'sample-secret' not in str(page.context.storage_state())
+        assert page.request.get(url + '/test.cloud.json').status == 404
+        assert page.request.post(url + '/api/settings', data={},
+                                 headers={'Origin': 'https://example.org'}).status == 403
+        page.set_viewport_size({'width': 375, 'height': 680})
+        page.click('#settings')
+        page.once('dialog', lambda dialog: dialog.accept())
+        page.click('#forgetKey')
+        expect(page.locator('#mode')).to_have_text('Локально')
+        assert not page.request.get(url + '/api/state').json()['hasKey']
+        catalog.side_effect = ClientError(502, 'Нет связи')
+        page.click('#settings')
+        expect(page.locator('#catalogStatus')).to_contain_text('недоступен')
+        page.select_option('#models', '')
+        page.fill('#manualModel', 'test/manual')
+        page.click('#savePrefs')
+        expect(page.locator('#preferences')).not_to_be_visible()
+        assert page.request.get(url + '/api/state').json()['selectedModel'] == 'test/manual'
+
+
 def check_chat(page):
     page.locator('#suggestions button').first.click()
     expect(page.locator('.links button')).to_have_count(16)
@@ -138,6 +184,7 @@ if __name__ == '__main__':
             check_mobile(page)
         page.set_viewport_size({'width': 1366, 'height': 768})
         check_cloud(page)
+        check_settings(page)
         assert not errors, errors
         browser.close()
         print('OK')

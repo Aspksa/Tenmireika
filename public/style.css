@@ -127,3 +127,37 @@ dialog::backdrop { background: #020711aa; backdrop-filter: blur(5px) }
 #mode { font-size: 12px; color: var(--mint); background: #64eecd10; border-radius: 12px; padding: 4px 9px }
 #notice { margin: 8px var(--pad) 14px; color: #b6d5e0; font-size: 14px; line-height: 1.4 }
 button:disabled, textarea:disabled { opacity: .6; cursor: wait }
+#mode { height: 24px }
+#mode:hover { background: #64eecd24 }
+#preferences { padding: 22px 26px; width: min(460px,94%); max-height: 94dvh }
+#preferences h2 { font-size: 20px }
+#preferences p, .provider small { font-size: 13px; line-height: 1.48; color: var(--secondary) }
+#preferences label { color: #e1e9f4; font-weight: 600; font-size: 14px }
+.provider, .row { display: flex; align-items: center; gap: 12px }
+.provider { margin: 15px 0 23px; padding: 16px; border-radius: 14px; border: 1px solid #263541; background: #111c26 }
+.provider > span { display: grid; place-items: center; width: 40px; height: 40px; color: var(--mint); background: #14332f; border-radius: 11px }
+.provider svg { width: 25px; height: 25px }
+.provider small { display: block; margin-top: 2px }
+.toggle { position: relative; margin-left: auto; cursor: pointer }
+.toggle input { position: absolute; opacity: 0 }
+.toggle span { display: block; width: 38px; padding: 3px; border-radius: 20px; background: #475565 }
+.toggle span::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: #e2e8ef }
+.toggle input:checked + span { background: var(--mint) }
+.toggle input:checked + span::before { background: #07322d; transform: translateX(16px) }
+.toggle input:focus-visible + span { outline: 2px solid white; outline-offset: 3px }
+#apiKey, #models, #manualModel { display: block; margin: 9px 0 7px; color: inherit; background: #111925; font: inherit; font-size: 14px; border: 1px solid #2a3848; border-radius: 10px; height: 44px; padding: 0 12px; width: 100% }
+.row { justify-content: space-between; margin-top: 12px }
+#models { margin-top: 2px; cursor: pointer }
+#reloadModels svg { width: 16px }
+#billing { padding: 14px 0; margin-top: 18px; border-block: 1px solid var(--line) }
+#preferences #prefError { color: #ffb09c; margin-top: 12px }
+.actions { margin-top: 20px }
+#forgetKey { color: #eeab9d; font-size: 14px }
+#savePrefs { background: var(--mint); color: #051d18; font-weight: bold; height: 40px; padding: 0 20px; margin-left: auto }
+#toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); background: #16302c; border: 1px solid #2d6557; border-radius: 12px; padding: 11px 18px; color: var(--mint); white-space: nowrap; pointer-events: none }
+@media(max-width: 430px) {
+  #preferences { padding: 16px }
+  .provider { margin: 10px 0 18px; padding: 12px }
+  #savePrefs { padding: 0 14px }
+  .atlas header { padding: 0 9px; gap: 2px }
+}
