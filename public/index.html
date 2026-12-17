@@ -30,6 +30,7 @@
         <div id="tooltip" hidden></div>
         <div id="selection" hidden>
           <button id="discuss" data-icon="chat"></button>
+          <button id="configureSection" data-icon="settings" hidden>Настроить</button>
           <button id="clear" data-icon="close" aria-label="Снять выделение"></button>
         </div>
         <div class="status"><i></i><span id="total"></span><span class="dot">·</span><span id="count"></span></div>
@@ -88,7 +89,12 @@
       <h2 id="prefTitle">Настройки проекта</h2>
       <button id="closePrefs" data-icon="close" aria-label="Закрыть настройки"></button>
     </div>
-    <p id="demoWarning" hidden>Для настройки Cloud.ru запустите Tenmireika.bat и откройте настройки в появившемся окне браузера.</p>
+    <nav id="prefTabs" aria-label="Раздел настроек">
+      <button data-panel="cloud" data-icon="cloud">Cloud.ru</button>
+      <button data-panel="persona" data-icon="person">Личность</button>
+      <button data-panel="vk">ВК</button>
+    </nav>
+    <p id="demoWarning" hidden>Для подключения сервиса запустите Tenmireika.bat и откройте настройки в появившемся окне браузера.</p>
     <form id="cloudForm" autocomplete="off" hidden>
       <div class="provider">
         <span data-icon="cloud"></span>
@@ -110,6 +116,58 @@
       <div class="row actions">
         <button id="forgetKey" type="button" hidden>Удалить ключ</button>
         <button id="savePrefs" type="submit">Сохранить</button>
+      </div>
+    </form>
+    <form id="personaForm" hidden>
+      <div class="provider">
+        <span data-icon="person"></span>
+        <div><strong>Личность ИИ</strong><small>Для всех диалогов проекта</small></div>
+      </div>
+      <label for="aiName">Имя помощника</label>
+      <input id="aiName" name="name" maxlength="40" required value="Tenmireika">
+      <label for="aiCharacter">Характер</label>
+      <input id="aiCharacter" name="character" maxlength="200" required value="Спокойный и внимательный">
+      <label for="aiStyle">Стиль общения</label>
+      <input id="aiStyle" name="style" list="styles" maxlength="80" required value="Дружелюбно">
+      <datalist id="styles">
+        <option value="Дружелюбно"></option><option value="Кратко и по делу"></option>
+        <option value="Подробно, с примерами"></option><option value="В деловом стиле"></option>
+      </datalist>
+      <label for="aiRules">Правила общения</label>
+      <textarea id="aiRules" name="rules" maxlength="1500" placeholder="Например, обращайся ко мне на ты, сначала давай короткий ответ."></textarea>
+      <p id="personaInfo">Профиль передаётся модели Cloud.ru с каждым вопросом. Локальный чат использует только имя.</p>
+      <p class="formError" id="personaError" role="alert" hidden></p>
+      <div class="row actions">
+        <button type="reset">Сбросить</button>
+        <button type="submit" class="primary">Сохранить</button>
+      </div>
+    </form>
+    <form id="vkForm" hidden autocomplete="off">
+      <div class="provider vk">
+        <span>VK</span>
+        <div><strong id="vkName">Сообщество ВК</strong><small id="vkStatus">Не подключено</small></div>
+      </div>
+      <div id="vkGroup" hidden>
+        <div class="row"><span>Участники</span><strong id="memberCount"></strong></div>
+        <div class="row"><span>Непрочитанные диалоги</span><strong id="unreadCount">—</strong></div>
+        <div class="row vkActions">
+          <button type="button" id="vkRefresh" data-icon="refresh">Обновить</button>
+          <button type="button" id="vkUnread">Проверить диалоги</button>
+        </div>
+        <p>Для счётчика нужен доступ к сообщениям. Тексты диалогов не сохраняются и не передаются в Cloud.ru.</p>
+      </div>
+      <button id="vkReplace" type="button" hidden>Заменить ключ</button>
+      <div id="vkCredentials">
+      <label for="vkKey">Ключ доступа сообщества</label>
+      <input type="password" id="vkKey" autocomplete="new-password" maxlength="8192" required spellcheck="false">
+      <p>В управлении сообществом ВК откройте «Работа с API» → «Ключи доступа». Группа определится по ключу.</p>
+      <p id="vkStorage"></p>
+      </div>
+      <p class="formError" id="vkError" role="alert" hidden></p>
+      <p id="vkFeedback" role="status" hidden></p>
+      <div class="row actions">
+        <button type="button" id="vkDisconnect" hidden>Отключить</button>
+        <button type="submit" id="vkConnect" class="primary">Подключить</button>
       </div>
     </form>
   </dialog>

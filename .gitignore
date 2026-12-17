@@ -6,3 +6,4 @@ __pycache__/
 *.db
 data/
 *.cloud.json
+*.vk.json

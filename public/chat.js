@@ -36,6 +36,9 @@ const storageKey = 'tenmireika.chats.v1';
 let chats = [], current, attachment;
 const serverMode = document.body.dataset.server === 'local';
 let cloudModel, preferences, busy = false;
+let persona = Object.fromEntries(new FormData($('personaForm')));
+let vk = {};
+const personaKey = 'tenmireika.persona.v1';
 
 function notice(text) {
   $('notice').textContent = text;
@@ -43,7 +46,7 @@ function notice(text) {
 }
 function setBusy(value) {
   busy = value;
-  for (const id of ['settings','mode','new','history','send','discuss','query','attach','remove']) {
+  for (const id of ['settings','mode','new','history','send','discuss','configureSection','query','attach','remove']) {
     $(id).disabled = value;
   }
   document.querySelectorAll('#suggestions button').forEach(button => button.disabled = value);
@@ -74,6 +77,8 @@ async function initializeChat() {
     try {
       const state = await api('state');
       chats = state.chats;
+      persona = state.persona;
+      vk = state.vk;
       applySettings(state);
     } catch (error) {
       notice(error.message + ' Обновите страницу.');
@@ -82,6 +87,7 @@ async function initializeChat() {
     setBusy(false);
   } else {
     try {
+      persona = JSON.parse(localStorage.getItem(personaKey)) || persona;
       chats = JSON.parse(localStorage.getItem(storageKey) || '[]');
     } catch { /* The static demo also works without persistent storage. */ }
   }
@@ -218,6 +224,9 @@ function reply(question, file) {
       links:found
     };
   }
+  if (/как тебя зовут|кто ты/.test(q)) {
+    return {text:'Я ' + persona.name + ', помощник по карте знаний.', links:[personalitySection]};
+  }
   if (/иде[юяий]|предложи|придумай/.test(q) && !q.includes('раздел')) {
     const section = selected || hits.find(s=>s.index!==0 && s.index!==9) || sections[9];
     return {text: section.idea, links:[section,...section.related.map(i=>sections[i])]};
@@ -245,7 +254,8 @@ function appendMessage(message) {
   if (message.role === 'answer') {
     const sender = document.createElement('div');
     sender.className = 'sender';
-    sender.innerHTML = '<img src="logo.svg" alt="" width="24" height="24">Tenmireika';
+    sender.innerHTML = '<img src="logo.svg" alt="" width="24" height="24">';
+    sender.append(message.sender || 'Tenmireika');
     block.append(sender);
   }
   block.append(message.text);
@@ -320,7 +330,7 @@ async function send(text) {
     }
   }
   if (!current) current = {id:result.id, title:question.text.slice(0,70),messages:[]};
-  current.messages.push(question, {role:'answer', text:result.answer, links:result.links});
+  current.messages.push(question, {role:'answer', text:result.answer, links:result.links, sender:result.sender || persona.name});
   current.scope = scope;
   save();
   clearDraft();

@@ -3,6 +3,8 @@ const ctx = canvas.getContext('2d');
 const logo = document.querySelector('header img');
 const tau = Math.PI * 2;
 const step = tau / sections.length;
+const topicStep = step * .13;
+const iconStep = step * .14;
 const polar = (a, r) => [Math.sin(a) * r, -Math.cos(a) * r];
 let width, height, radius, scale = 1, offsetX = 0, offsetY = 0;
 let selected = null, hovered = null, targets = [], frame;
@@ -83,9 +85,9 @@ function glyph(x, y, size, color, type) {
 
 function outerGroup(section, a) {
   const {color, index, topics} = section;
-  const size = radius * .024;
+  const size = radius * iconStep * .435;
   for (let j = 0; j < 6; j++) {
-    const angle = a + (j-2.5)*.055;
+    const angle = a + (j-2.5)*iconStep;
     const [x,y] = polar(angle, .975*radius);
     const start = polar(a + (random()-.5)*.22, radius*(.48+random()*.1));
     line(...start, x, y, color+'24');
@@ -99,7 +101,7 @@ function outerGroup(section, a) {
     targets.push({x,y,r: size*1.1, section, topic: topics[j]});
     for (const side of [-1,1]) {
       if (random() < .48 && j < 5) {
-        const [u,v] = polar(angle+.0275, (.975+.047*side)*radius);
+        const [u,v] = polar(angle+iconStep/2, (.975+.047*side)*radius);
         glyph(u, v, size*.89, color, (index+j+3)%8);
         targets.push({x:u,y:v,r:size,section,topic:topics[j]});
       }
@@ -111,12 +113,12 @@ function sector(section) {
   const {color, index, topics} = section;
   const a = step * index;
   const active = selected === section || hovered === section;
-  const rows = [15,11,14,10,12,15,12,14,10,14,12,15,11,16,12,13][index];
+  const rows = 10 + ((index*3 + 5) % 7);
   const inner = .316, outer = inner + rows * .018;
   const [x,y] = polar(a, .45 * radius);
   glow(x,y,radius*.19,color,active ? '30' : '0b');
   for (let j = 0; j < topics.length; j++) {
-    const angle = a + (j-2.5) * .051;
+    const angle = a + (j-2.5) * topicStep;
     const hot = Math.floor(random() * (rows-1));
     for (let k = 0; k < rows; k++) {
       const [u,v] = polar(angle, radius*(inner+k*.018));
@@ -228,13 +230,14 @@ function hit(x,y) {
   const angle = (Math.atan2(X,-Y)+tau)/step;
   if (r>.3 && r<.62 && Math.abs(angle-Math.round(angle))<.43) {
     const section = sections[Math.round(angle)%sections.length];
-    const topic = section.topics[Math.round((angle-Math.round(angle))*step/.051+2.5)];
+    const topic = section.topics[Math.round((angle-Math.round(angle))*step/topicStep+2.5)];
     return {section,topic};
   }
 }
 function choose(section) {
   selected = section;
   $('selection').hidden = !section;
+  $('configureSection').hidden = section !== personalitySection && section !== vkSection;
   $('discuss').innerHTML = icon('chat');
   $('discuss').append('Обсудить' + (section ? ' · '+section.name : ''));
   $('scope').querySelector('span').textContent = section?.name || 'Вся карта';

@@ -46,6 +46,26 @@ def write_private(path, settings):
             os.unlink(temporary)
 
 
+def protect_secret(value):
+    if os.name == 'nt':
+        protected = windows_secret(value.encode('ascii'))
+        return {'dpapi': base64.b64encode(protected).decode('ascii')}
+    return {'key': value}
+
+
+def read_secret(path, data):
+    if 'dpapi' in data:
+        if os.name != 'nt':
+            raise ValueError
+        return windows_secret(base64.b64decode(data['dpapi'], validate=True),
+                              decrypt=True).decode('ascii')
+    if 'key' in data:
+        if os.name == 'nt' or path.stat().st_mode & 0o077 or not isinstance(data['key'], str):
+            raise ValueError
+        return data['key']
+    return ''
+
+
 def valid_model(value):
     return isinstance(value, str) and bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/+-]{0,199}', value))
 
@@ -66,17 +86,7 @@ class ProjectSettings:
             if not isinstance(data, dict) or not valid_model(data.get('model')):
                 raise ValueError
             self.model = data['model']
-            if 'dpapi' in data:
-                if os.name != 'nt':
-                    raise ValueError
-                self.saved = windows_secret(base64.b64decode(data['dpapi'], validate=True),
-                                            decrypt=True).decode('ascii')
-            elif 'key' in data:
-                if os.name == 'nt' or path.stat().st_mode & 0o077:
-                    raise ValueError
-                self.saved = data['key']
-                if not isinstance(self.saved, str):
-                    raise ValueError
+            self.saved = read_secret(path, data)
             self.enabled = data.get('enabled') is True
         except (OSError, ValueError, TypeError):
             self.warning = True
@@ -117,11 +127,7 @@ class ProjectSettings:
                 raise ValueError
             settings = {'model': data['model'], 'enabled': enabled}
             if saved:
-                if os.name == 'nt':
-                    protected = windows_secret(saved.encode('ascii'))
-                    settings['dpapi'] = base64.b64encode(protected).decode('ascii')
-                else:
-                    settings['key'] = saved
+                settings.update(protect_secret(saved))
             write_private(self.path, settings)
             self.saved, self.model, self.enabled = saved, settings['model'], enabled
             self.warning = False

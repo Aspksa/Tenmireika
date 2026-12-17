@@ -36,11 +36,36 @@ async function loadModels() {
   $('reloadModels').disabled = false;
 }
 
-function openSettings() {
-  $('demoWarning').hidden = serverMode;
-  $('cloudForm').hidden = !serverMode;
+const tabs = document.querySelectorAll('#prefTabs button');
+let catalogStarted = false;
+
+function showPanel(panel) {
+  if (saving) return;
+  for (const tab of tabs) {
+    const active = tab.dataset.panel === panel;
+    tab.setAttribute('aria-pressed', String(active));
+    $(tab.dataset.panel + 'Form').hidden = !active || (!serverMode && panel !== 'persona');
+  }
+  $('demoWarning').hidden = serverMode || panel === 'persona';
+  if (panel === 'cloud' && serverMode && !catalogStarted) {
+    catalogStarted = true;
+    loadModels();
+  }
+}
+
+function openSettings(panel = 'cloud') {
+  if (serverMode && !preferences) return;
+  catalogStarted = false;
+  $('personaError').hidden = true;
+  for (const [field, value] of Object.entries(persona)) {
+    $('personaForm').elements.namedItem(field).value = value;
+  }
   if (serverMode) {
-    if (!preferences) return;
+    $('vkKey').value = '';
+    $('vkFeedback').hidden = true;
+    $('vkError').hidden = !vk.readError;
+    $('vkError').textContent = vk.readError ? 'Не удалось прочитать настройки ВК. Введите ключ заново.' : '';
+    renderVk();
     const {hasKey, savedKey, selectedModel, windows, readError} = preferences;
     keyInput.value = '';
     keyInput.placeholder = hasKey ? 'Ключ задан · введите новый для замены' : 'Вставьте ключ Cloud.ru';
@@ -56,10 +81,12 @@ function openSettings() {
     manual.hidden = true;
     manual.required = false;
     manual.value = '';
-    loadModels();
   }
+  showPanel(panel);
   prefs.showModal();
-  if (serverMode && !preferences.hasKey) keyInput.focus();
+  if (panel === 'cloud' && serverMode && !preferences.hasKey) keyInput.focus();
+  if (panel === 'vk' && serverMode && !vk.group) $('vkKey').focus();
+  if (panel === 'persona') $('aiName').focus();
 }
 
 async function saveSettings(remove) {
@@ -81,10 +108,7 @@ async function saveSettings(remove) {
     applySettings(await api('settings', {key, enabled, model, remove}));
     prefs.close();
     notice('');
-    $('toast').textContent = remove ? 'Ключ удалён' : 'Настройки сохранены';
-    $('toast').hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2500);
+    showToast(remove ? 'Ключ удалён' : 'Настройки сохранены');
   } catch (failure) {
     error.textContent = failure.message;
     error.hidden = false;
@@ -94,12 +118,15 @@ async function saveSettings(remove) {
   }
 }
 
-$('settings').onclick = $('mode').onclick = openSettings;
+$('settings').onclick = $('mode').onclick = () => openSettings();
+$('configureSection').onclick = () => openSettings(selected === vkSection ? 'vk' : 'persona');
+for (const tab of tabs) tab.onclick = () => showPanel(tab.dataset.panel);
 $('closePrefs').onclick = () => { if (!saving) prefs.close(); };
 prefs.oncancel = event => { if (saving) event.preventDefault(); };
 prefs.onclose = () => {
   ++loadId;
   keyInput.value = '';
+  $('vkKey').value = '';
 };
 keyInput.oninput = () => {
   if (keyInput.value.trim()) $('enabled').checked = true;
@@ -113,4 +140,120 @@ $('cloudForm').onsubmit = event => {
 };
 $('forgetKey').onclick = () => {
   if (confirm('Удалить сохранённый ключ и перейти в локальный режим?')) saveSettings(true);
+};
+
+function showToast(message) {
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2500);
+}
+
+$('personaForm').onsubmit = async event => {
+  event.preventDefault();
+  if (saving) return;
+  const form = event.target;
+  const profile = Object.fromEntries(new FormData(form));
+  for (const field of Object.keys(profile)) profile[field] = profile[field].trim();
+  const error = $('personaError');
+  error.hidden = true;
+  if (!profile.name || !profile.character || !profile.style) {
+    error.hidden = false;
+    error.textContent = 'Заполните имя, характер и стиль общения.';
+    return;
+  }
+  saving = true;
+  const submit = form.querySelector('[type=submit]');
+  submit.disabled = true;
+  try {
+    if (serverMode) {
+      persona = await api('persona', profile);
+    } else {
+      localStorage.setItem(personaKey, JSON.stringify(profile));
+      persona = profile;
+    }
+    prefs.close();
+    showToast('Личность сохранена');
+  } catch (failure) {
+    error.textContent = failure.message;
+    error.hidden = false;
+  } finally {
+    saving = false;
+    submit.disabled = false;
+  }
+};
+
+function editToken(editing) {
+  $('vkCredentials').hidden = $('vkConnect').hidden = !editing;
+  $('vkKey').disabled = !editing;
+  $('vkReplace').hidden = !vk.group;
+  $('vkReplace').textContent = editing ? 'Отменить замену' : 'Заменить ключ';
+  if (!editing) $('vkKey').value = '';
+}
+$('vkReplace').onclick = () => {
+  editToken($('vkCredentials').hidden);
+  if (!$('vkCredentials').hidden) $('vkKey').focus();
+};
+
+function renderVk() {
+  const group = vk.group;
+  editToken(!group);
+  $('vkName').textContent = group?.name || 'Сообщество ВК';
+  $('vkStatus').textContent = group ? 'Подключено · ID ' + group.id : 'Не подключено';
+  $('vkGroup').hidden = !group;
+  $('memberCount').textContent = group?.members?.toLocaleString('ru-RU') ?? '—';
+  $('unreadCount').textContent = '—';
+  $('vkKey').placeholder = group ? 'Новый ключ для замены' : 'Вставьте ключ сообщества';
+  $('vkConnect').textContent = group ? 'Заменить ключ' : 'Подключить';
+  $('vkDisconnect').hidden = !group && !vk.readError;
+  $('vkStorage').textContent = preferences.windows
+    ? 'Windows зашифрует ключ для вашей учётной записи.'
+    : 'Ключ хранится в локальном файле без шифрования с доступом только для владельца.';
+}
+
+async function vkAction(action) {
+  if (saving || (action === 'connect' && $('vkCredentials').hidden)) return;
+  const error = $('vkError');
+  const feedback = $('vkFeedback');
+  const data = {action};
+  if (action === 'connect') data.key = $('vkKey').value.trim();
+  saving = true;
+  error.hidden = true;
+  feedback.textContent = 'Выполняю запрос…';
+  feedback.hidden = false;
+  const controls = $('vkForm').querySelectorAll('button, input');
+  controls.forEach(control => control.disabled = true);
+  try {
+    const result = await api('vk', data);
+    if (action === 'unread') {
+      $('unreadCount').textContent = result.unread.toLocaleString('ru-RU');
+      feedback.textContent = 'Счётчик обновлён';
+    } else {
+      vk = result;
+      $('vkKey').value = '';
+      renderVk();
+      feedback.textContent = {
+        connect: 'Сообщество подключено',
+        refresh: 'Данные обновлены',
+        disconnect: 'Локальный ключ удалён'
+      }[action];
+    }
+  } catch (failure) {
+    feedback.hidden = true;
+    error.hidden = false;
+    error.textContent = failure.message;
+  } finally {
+    saving = false;
+    controls.forEach(control => control.disabled = false);
+    $('vkKey').disabled = $('vkCredentials').hidden;
+  }
+}
+$('vkForm').onsubmit = event => {
+  event.preventDefault();
+  vkAction('connect');
+};
+$('vkRefresh').onclick = () => vkAction('refresh');
+$('vkUnread').onclick = () => vkAction('unread');
+$('vkDisconnect').onclick = () => {
+  if (confirm('Отключить сообщество и удалить сохранённый ключ ВК?')) vkAction('disconnect');
 };

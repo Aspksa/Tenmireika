@@ -99,9 +99,52 @@ def check_settings(page):
         assert page.request.get(url + '/api/state').json()['selectedModel'] == 'test/manual'
 
 
+def check_persona_vk(page):
+    with running_server('dummy-key') as url, patch('vk_community.request_vk') as vk, \
+            patch('server.completion', return_value='Здравствуйте!') as completion:
+        vk.side_effect = [{'mask': 1}, {'groups': [{'id': 42, 'name': 'Моя группа', 'members_count': 17}]},
+                          {'count': 3, 'items': [{'text': 'private-text'}]}]
+        page.goto(url)
+        page.click('#search')
+        page.fill('#filter', 'Личность')
+        page.press('#filter', 'Enter')
+        page.click('#configureSection')
+        page.fill('#aiName', 'Мира')
+        page.fill('#aiStyle', 'Очень кратко')
+        page.fill('#aiRules', 'Обращайся на ты')
+        page.click('#personaForm [type=submit]')
+        expect(page.locator('#preferences')).not_to_be_visible()
+        page.reload()
+        page.fill('#query', 'Привет')
+        page.click('#send')
+        expect(page.locator('.sender')).to_have_text('Мира')
+        assert 'Обращайся на ты' in completion.call_args.args[2][0]['content']
+        page.set_viewport_size({'width': 375, 'height': 700})
+        page.click('#search')
+        page.fill('#filter', 'ВКонтакте')
+        page.press('#filter', 'Enter')
+        page.click('#configureSection')
+        page.fill('#vkKey', 'sample-vk-token')
+        page.click('#vkConnect')
+        expect(page.locator('#vkName')).to_have_text('Моя группа')
+        expect(page.locator('#memberCount')).to_have_text('17')
+        page.click('#vkUnread')
+        expect(page.locator('#unreadCount')).to_have_text('3')
+        state = page.request.get(url + '/api/state').text()
+        assert 'sample-vk-token' not in state and 'private-text' not in state
+        assert 'sample-vk-token' not in str(page.context.storage_state())
+        assert page.request.get(url + '/test.vk.json').status == 404
+        assert page.request.post(url + '/api/vk', data={'action': 'disconnect'},
+                                 headers={'Origin': 'https://example.org'}).status == 403
+        page.once('dialog', lambda dialog: dialog.accept())
+        page.click('#vkDisconnect')
+        expect(page.locator('#vkStatus')).to_have_text('Не подключено')
+        assert completion.call_count == 1
+
+
 def check_chat(page):
     page.locator('#suggestions button').first.click()
-    expect(page.locator('.links button')).to_have_count(16)
+    expect(page.locator('.links button')).to_have_count(18)
     page.locator('.links button').nth(1).click()
     assert 'Дизайн' in page.inner_text('#scope')
     page.click('#discuss')
@@ -185,6 +228,8 @@ if __name__ == '__main__':
         page.set_viewport_size({'width': 1366, 'height': 768})
         check_cloud(page)
         check_settings(page)
+        page.set_viewport_size({'width': 1366, 'height': 768})
+        check_persona_vk(page)
         assert not errors, errors
         browser.close()
         print('OK')

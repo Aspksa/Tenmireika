@@ -15,11 +15,15 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 from project_settings import ProjectSettings, valid_model
+from vk_community import Community, VKError
 
 PUBLIC = Path(__file__).resolve().parent / 'public'
 DATABASE = PUBLIC.parent / 'data' / 'tenmireika.sqlite3'
 ENDPOINT = 'https://foundation-models.api.cloud.ru/v1/chat/completions'
 DEFAULT_MODEL = 'ai-sage/GigaChat3-10B-A1.8B'
+SECTION_COUNT = 18
+DEFAULT_PERSONA = {'name': 'Tenmireika', 'character': 'Спокойный и внимательный',
+                   'style': 'Дружелюбно', 'rules': ''}
 ASSETS = {
     'index.html': 'text/html; charset=utf-8',
     'logo.svg': 'image/svg+xml',
@@ -48,30 +52,59 @@ def initialize(path):
                 cloud INTEGER NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS persona (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                profile TEXT NOT NULL
+            );
             CREATE INDEX IF NOT EXISTS chat_turns ON turns(chat, id);
         """)
+        if 'sender' not in {row[1] for row in db.execute('PRAGMA table_info(turns)')}:
+            db.execute("ALTER TABLE turns ADD COLUMN sender TEXT NOT NULL DEFAULT 'Tenmireika'")
+
+
+def persona(db):
+    row = db.execute('SELECT profile FROM persona WHERE id=1').fetchone()
+    return json.loads(row[0]) if row else DEFAULT_PERSONA.copy()
+
+
+def save_persona(db, data):
+    profile = {}
+    if not isinstance(data, dict):
+        raise ValueError
+    for field, limit in [('name', 40), ('character', 200), ('style', 80), ('rules', 1500)]:
+        value = data.get(field)
+        if not isinstance(value, str) or len(value) > limit or (field != 'rules' and not value.strip()):
+            raise ClientError(400, 'Проверьте имя, характер, стиль общения и длину правил.')
+        profile[field] = value.strip()
+    with db:
+        db.execute('INSERT OR REPLACE INTO persona (id, profile) VALUES (1, ?)', (json.dumps(profile),))
+    return profile
 
 
 def history(db):
     chats = {}
-    for chat, scope, question, answer, links in db.execute(
-        'SELECT chat, scope, question, answer, links FROM turns ORDER BY id'
+    for chat, scope, question, answer, links, sender in db.execute(
+        'SELECT chat, scope, question, answer, links, sender FROM turns ORDER BY id'
     ):
         # Move recently updated conversations to the end, then reverse once.
         item = chats.pop(chat, None) or {'id': chat, 'title': question[:70], 'messages': []}
         item['scope'] = scope
         item['messages'].extend([
             {'role': 'question', 'text': question},
-            {'role': 'answer', 'text': answer, 'links': json.loads(links)},
+            {'role': 'answer', 'text': answer, 'links': json.loads(links), 'sender': sender},
         ])
         chats[chat] = item
     return list(reversed(chats.values()))
 
 
-def prompt(db, chat, context, question):
+def prompt(db, chat, context, question, profile):
     messages = [{
         'role': 'system',
-        'content': ('Ты помощник Tenmireika. Отвечай по-русски. Учитывай карту знаний '
+        'content': (f"Ты помощник проекта Tenmireika. Твоё имя — {profile['name']}. "
+                    f"Характер — {profile['character']}. Стиль общения — {profile['style']}. "
+                    f"Правила общения пользователя — {profile['rules'] or 'нет дополнительных правил'}.\n"
+                    'Отвечай по-русски. У тебя нет доступа к API ВК или переписке группы. '
+                    'Учитывай карту знаний '
                     'и выбранный раздел. Не выдумывай содержимое файлов пользователя.\n' + context)
     }]
     # Exclude local-only turns and attachment names from remote context.
@@ -160,8 +193,9 @@ def process_turn(db, data, key, model):
     question, scope = data.get('question'), data.get('scope')
     if not isinstance(question, str) or not question.strip() or len(question) > 4500:
         raise ValueError
-    if scope is not None and (type(scope) is not int or not 0 <= scope < 16):
+    if scope is not None and (type(scope) is not int or not 0 <= scope < SECTION_COUNT):
         raise ValueError
+    profile = persona(db)
     cloud = data.get('cloud') is True
     if cloud:
         if not key:
@@ -169,20 +203,20 @@ def process_turn(db, data, key, model):
         context = data.get('context')
         if not isinstance(context, str) or len(context) > 12000:
             raise ValueError
-        answer = completion(key, model, prompt(db, chat, context, question))
+        answer = completion(key, model, prompt(db, chat, context, question, profile))
         links = []
     else:
         answer, links = data.get('answer'), data.get('links')
         if not isinstance(answer, str) or not 0 < len(answer) <= 10000:
             raise ValueError
-        if not isinstance(links, list) or not all(type(i) is int and 0 <= i < 16 for i in links):
+        if not isinstance(links, list) or not all(type(i) is int and 0 <= i < SECTION_COUNT for i in links):
             raise ValueError
     with db:
         db.execute(
-            'INSERT INTO turns (chat, scope, question, answer, links, cloud) VALUES(?,?,?,?,?,?)',
-            (chat, scope, question, answer, json.dumps(links), cloud),
+            'INSERT INTO turns (chat, scope, question, answer, links, cloud, sender) VALUES(?,?,?,?,?,?,?)',
+            (chat, scope, question, answer, json.dumps(links), cloud, profile['name']),
         )
-    return {'id': chat, 'answer': answer, 'links': links}
+    return {'id': chat, 'answer': answer, 'links': links, 'sender': profile['name']}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -219,10 +253,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200, {
                         **self.server.settings.public(),
                         'chats': history(db),
+                        'persona': persona(db),
+                        'vk': self.server.vk.state(),
                     })
             if path == '/api/models':
                 return self.json(200, {'models': chat_models()})
-        if self.command == 'POST' and path in ('/api/turn', '/api/settings'):
+        if self.command == 'POST' and path in ('/api/turn', '/api/settings', '/api/persona', '/api/vk'):
             if (self.headers.get('Origin') != 'http://' + host or
                     self.headers.get_content_type() != 'application/json'):
                 raise ClientError(403, 'Запрос отклонён.')
@@ -230,6 +266,17 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 100000:
                 raise ClientError(413, 'Слишком большой запрос.')
             data = json.loads(self.rfile.read(length))
+            if path == '/api/persona':
+                with closing(sqlite3.connect(self.server.database)) as db:
+                    return self.json(200, save_persona(db, data))
+            if path == '/api/vk':
+                try:
+                    result = self.server.vk.handle(data)
+                except VKError as error:
+                    raise ClientError(400, str(error)) from None
+                except OSError:
+                    raise ClientError(500, 'Проверьте доступ к файлу настроек ВК.') from None
+                return self.json(200, result)
             if path == '/api/settings':
                 try:
                     self.server.settings.update(data)
@@ -260,6 +307,7 @@ def create_server(port, database, key='', model=DEFAULT_MODEL):
     initialize(database)
     server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     server.database = database
+    server.vk = Community(database.with_suffix('.vk.json'))
     server.settings = ProjectSettings(database.with_suffix('.cloud.json'), key, model)
     return server
 

@@ -161,3 +161,30 @@ button:disabled, textarea:disabled { opacity: .6; cursor: wait }
   #savePrefs { padding: 0 14px }
   .atlas header { padding: 0 9px; gap: 2px }
 }
+#configureSection { padding: 0 8px; border-left: 1px solid var(--line); border-radius: 0 }
+#configureSection svg, #prefTabs svg, .vkActions svg { width: 16px }
+#prefTabs { display: flex; padding: 4px; background: #070e17; border-radius: 11px; margin: 14px 0 18px }
+#prefTabs button { flex: 1; font-size: 14px; gap: 7px }
+#prefTabs button[aria-pressed=true] { color: var(--mint); background: #183036 }
+#preferences .primary { background: var(--mint); color: #051d18; font-weight: bold; height: 40px; padding: 0 18px; margin-left: auto }
+#personaForm input, #personaForm textarea, #vkKey { display: block; width: 100%; color: inherit; margin: 7px 0 15px; border: 1px solid #2a3848; border-radius: 10px; background: #111925; padding: 11px 12px; font-size: 14px }
+#personaForm textarea { height: 85px; resize: vertical; outline: revert !important }
+#personaForm textarea:focus { border-color: var(--mint) }
+#preferences .formError, #vkDisconnect { color: #ffaf9d }
+#preferences .formError, #vkStorage, #vkFeedback { margin-top: 12px }
+#preferences #vkFeedback { color: var(--mint) }
+.provider.vk { overflow-wrap: anywhere }
+.provider.vk > span { flex: none; color: white; font-weight: bold; background: #1677f5 }
+#vkGroup { margin-bottom: 20px; font-size: 14px; border-bottom: 1px solid var(--line); padding-bottom: 16px }
+.vkActions { margin: 14px 0 9px; gap: 6px }
+.vkActions button { border: 1px solid #2a3848; padding: 0 9px; font-size: 13px; color: #a9d2ff }
+@media(max-width: 430px) {
+  #prefTabs button { font-size: 13px }
+  #discuss, #configureSection { padding: 0 5px; gap: 4px; font-size: 12px }
+  #personaForm .provider { display: none }
+}
+#vkReplace { font-size: 14px; color: #a9d2ff }
+#vkCredentials { margin-top: 9px }
+#vkDisconnect { font-size: 14px }
+#vkForm .actions { margin-top: 12px }
+#vkForm .provider.vk { margin-bottom: 15px }
