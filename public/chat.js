@@ -79,6 +79,8 @@ async function initializeChat() {
       chats = state.chats;
       persona = state.persona;
       vk = state.vk;
+      $('vkOrbit').hidden = !vk.groups.length;
+      render();
       applySettings(state);
     } catch (error) {
       notice(error.message + ' Обновите страницу.');

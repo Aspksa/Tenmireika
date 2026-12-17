@@ -1,0 +1,87 @@
+#vkOrbit { padding: 0 11px; height: 30px; background: #142a42; color: #8bc4ff; font-weight: bold; font-size: 13px }
+#preferences.vk-wide { width: min(990px, 96vw); padding: 20px 24px; overflow-y: auto; scrollbar-width: thin }
+.vk-wide #prefTabs { max-width: 430px }
+#vkForm { display: grid; grid-template-columns: 230px minmax(0,1fr); gap: 24px; border-top: 1px solid var(--line); padding-top: 20px }
+#vkForm button { font-size: 13px; padding: 0 10px; height: 34px }
+#vkForm button svg { width: 15px }
+.vk-line, .vk-identity, .vk-tools, #vkStatsForm, #vkForm h4 { display: flex; align-items: center; gap: 10px }
+.vk-line { justify-content: space-between }
+.vk-side { border-right: 1px solid var(--line); padding-right: 16px; min-width: 0 }
+#vkCount, #vkForm small, #vkForm p { color: var(--secondary); font-size: 12px; font-weight: normal }
+#vkForm #vkError { color: #ffb096 }
+#vkForm #vkFeedback, #vkForm #vkProgress { color: var(--mint); margin: 10px 0 }
+#vkForm #vkAdd, #vkForm #vkShow, .vk-tools button, #vkAll { border: 1px solid #293849; background: #121d2a; color: #bddcff }
+#vkForm #vkAdd { color: var(--mint); padding: 0 7px; gap: 4px }
+#vkForm button:hover { filter: brightness(1.2) }
+#vkForm button:disabled { cursor: default }
+#vkSearch, #vkStatsKey, #vkForm select { display: block; width: 100%; padding: 9px 10px; font: inherit; font-size: 13px; color: #dde7f4; background: #111925; border: 1px solid #2a3848; border-radius: 8px }
+#vkSearch { margin: 14px 0 9px }
+#vkList { max-height: min(47vh, 500px); overflow: auto; scrollbar-width: thin; scrollbar-color: #30425a transparent }
+#vkForm #vkList button { width: 100%; min-height: 48px; text-align: left; justify-content: flex-start; padding: 6px; gap: 8px }
+#vkList button[aria-pressed=true] { background: #182b44; color: #ebf4ff }
+#vkList button > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#vkList small { display: block; margin-top: 3px }
+.vk-num, .vkLogo { display: grid; place-items: center; flex: none; width: 31px; height: 31px; color: #97cbff; font-size: 12px; background: #142439; border: 1px solid #315679; border-radius: 50% }
+.vkLogo { font-size: 15px; font-weight: bold; width: 43px; height: 43px; color: white; background: #197bf5; border: none; border-radius: 13px }
+#vkAll { width: 100%; margin-top: 16px }
+#vkForm #autoLabel { display: flex; gap: 7px; align-items: center; color: var(--secondary); font-size: 13px; margin: 12px 0; cursor: pointer; font-weight: normal }
+#vkAuto { accent-color: var(--mint) }
+.vk-panel { min-width: 0 }
+#vkName { font-size: 19px; margin-bottom: 4px; overflow-wrap: anywhere }
+#vkShow { flex: none }
+#vkMetrics, #vkSummary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-top: 18px }
+#vkMetrics > div, #vkSummary > div { background: #101926; padding: 13px; border-radius: 11px; color: var(--secondary); font-size: 13px }
+#vkMetrics strong, #vkSummary strong { display: block; margin-top: 6px; color: #e2eefa; font-size: 21px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+#vkMetrics .gain { color: var(--mint) }
+#vkMetrics .loss { color: #f9ae89 }
+.vk-tools { flex-wrap: wrap; margin-top: 12px }
+#vkForm h4 { margin: 0 0 10px; font-size: 16px }
+.luna { margin: 18px 0; background: linear-gradient(110deg,#1d1b35,#111d2a); border: 1px solid #33334c; border-radius: 14px; padding: 16px; line-height: 1.45; color: #e1e2f6; font-size: 14px }
+.moon { width: 19px; height: 19px; background: radial-gradient(circle at 70% 29%, #201e36 49%, #c5b8ff 52%, #8ca3ff); border-radius: 50% }
+#vkInsight p, #vkAdvanced p, #vkAudience p { margin: 7px 0 }
+#vkForm .period select { width: auto; max-width: 63% }
+#vkChart { margin-top: 12px; padding: 10px 0 }
+#vkChart svg { height: 110px; width: 100%; overflow: visible }
+#vkChart small { display: flex; justify-content: space-between; margin-top: 7px }
+#vkSummary:empty { display: none }
+#vkSummary strong { font-size: 16px }
+#vkAdvanced, #vkAudience, .vk-bottom, #vkCredentials { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 17px }
+#vkAdvanced summary { cursor: pointer; font-size: 14px; color: #9dcaff }
+#vkStatsForm { flex-wrap: wrap }
+#vkStatsKey { flex: 1; min-width: 158px }
+#vkForm #vkStatsForm button { margin: 0 }
+#vkBreakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px }
+#vkBreakdown > p { grid-column: 1/-1 }
+#vkBreakdown b { font-size: 13px }
+#vkBreakdown .vk-line { margin: 10px 0 4px; font-size: 13px; overflow-wrap: anywhere }
+#vkBreakdown progress { display: block; width: 100%; height: 6px; accent-color: var(--mint) }
+#vkForm .vk-bottom button { padding: 0 }
+@media(max-width:780px) {
+  #preferences.vk-wide { padding: 14px }
+  #vkForm { display: block; padding-top: 10px }
+  .vk-side { border: none; padding: 0; margin-bottom: 18px }
+  #vkList { display: flex; gap: 4px; max-height: none }
+  #vkForm #vkList button { width: auto; max-width: 178px; flex: none }
+  #vkAll { width: auto; display: inline-flex; margin: 6px 6px 0 0 }
+  #vkForm #autoLabel { display: inline-flex; font-size: 12px }
+  #vkMetrics, #vkSummary { gap: 5px }
+  #vkMetrics > div, #vkSummary > div { font-size: 11px; padding: 9px 6px }
+  #vkMetrics strong, #vkSummary strong { font-size: 14px }
+  #vkForm #vkShow { padding: 4px }
+  #vkName { font-size: 16px }
+  .vk-tools { gap: 6px }
+  #vkForm .vk-tools button { font-size: 12px; padding: 0 6px }
+  #vkBreakdown { grid-template-columns: 1fr }
+}
+@media(max-width:400px) {
+  #vkOrbit { padding: 0; min-width: 28px }
+  .atlas h1 { font-size: 16px }
+}
+.vk-wide .dialog-head { position: sticky; top: -20px; z-index: 1; background: var(--panel); padding: 8px 0 }
+@media(min-width:781px) {
+  .vk-side { position: sticky; top: 42px; align-self: start }
+  #vkList { max-height: min(94dvh - 295px, 500px) }
+}
+@media(max-width:780px) {
+  .vk-wide .dialog-head { top: -14px }
+}

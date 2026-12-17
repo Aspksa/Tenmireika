@@ -11,6 +11,8 @@
   <script defer src="graph.js"></script>
   <script defer src="chat.js"></script>
   <script defer src="settings.js"></script>
+  <script defer src="vk.js"></script>
+  <link rel="stylesheet" href="vk.css">
 </head>
 <body>
   <main>
@@ -20,6 +22,7 @@
         <h1>Tenmireika</h1>
         <span class="divider"></span><span class="map-title">Карта знаний</span>
         <div class="space"></div>
+        <button id="vkOrbit" aria-label="Группы ВК на карте" hidden>ВК</button>
         <button id="search" data-icon="search" aria-label="Поиск по карте"></button>
         <button id="settings" data-icon="settings" aria-label="Настройки проекта"></button>
         <button id="expand" data-icon="expand" aria-label="Развернуть карту"></button>
@@ -142,34 +145,80 @@
         <button type="submit" class="primary">Сохранить</button>
       </div>
     </form>
-    <form id="vkForm" hidden autocomplete="off">
-      <div class="provider vk">
-        <span>VK</span>
-        <div><strong id="vkName">Сообщество ВК</strong><small id="vkStatus">Не подключено</small></div>
-      </div>
-      <div id="vkGroup" hidden>
-        <div class="row"><span>Участники</span><strong id="memberCount"></strong></div>
-        <div class="row"><span>Непрочитанные диалоги</span><strong id="unreadCount">—</strong></div>
-        <div class="row vkActions">
-          <button type="button" id="vkRefresh" data-icon="refresh">Обновить</button>
-          <button type="button" id="vkUnread">Проверить диалоги</button>
+    <section id="vkForm" hidden>
+      <aside class="vk-side">
+        <div class="vk-line"><strong>Группы <span id="vkCount"></span></strong>
+          <button type="button" id="vkAdd" data-icon="plus">Добавить</button>
         </div>
-        <p>Для счётчика нужен доступ к сообщениям. Тексты диалогов не сохраняются и не передаются в Cloud.ru.</p>
+        <input id="vkSearch" type="search" placeholder="Название или ID" aria-label="Поиск групп">
+        <div id="vkList" aria-label="Мои группы"></div>
+        <button id="vkAll" data-icon="refresh">Обновить все</button>
+        <label id="autoLabel"><input type="checkbox" id="vkAuto"> Ежедневный замер</label>
+        <p id="autoInfo" hidden>Только число участников, пока открыта страница.</p>
+        <p id="vkProgress" role="status" hidden></p>
+      </aside>
+      <div class="vk-panel">
+        <div class="vk-line">
+          <div class="vk-identity"><span class="vkLogo">VK</span><div><h3 id="vkName">Сообщество ВК</h3><small id="vkStatus">Не подключено</small></div></div>
+          <button id="vkShow" data-icon="center">На карте</button>
+        </div>
+        <p class="formError" id="vkError" role="alert" hidden></p>
+        <p id="vkFeedback" role="status" hidden></p>
+        <form id="vkCredentials" autocomplete="off">
+          <label for="vkKey">Ключ доступа сообщества</label>
+          <input type="password" id="vkKey" autocomplete="new-password" maxlength="8192" required spellcheck="false">
+          <p>Откройте управление сообществом ВК → «Работа с API» → «Ключи доступа». Для каждой группы нужен отдельный ключ.</p>
+          <p id="vkStorage"></p>
+          <div class="row actions">
+            <button type="button" id="vkCancel">Отмена</button>
+            <button type="submit" id="vkConnect" class="primary">Подключить</button>
+          </div>
+        </form>
+        <div id="vkGroup" hidden>
+          <div id="vkMetrics">
+            <div>Участники<strong id="memberCount"></strong></div>
+            <div>Изменение<strong id="vkGrowth">—</strong></div>
+            <div>Непрочитанные диалоги<strong id="unreadCount">—</strong></div>
+          </div>
+          <div class="vk-tools">
+            <button id="vkRefresh" data-icon="refresh">Обновить</button>
+            <button id="vkUnread">Проверить диалоги</button>
+            <button id="vkSample">Анализ подписчиков</button>
+          </div>
+          <div id="vkReport">
+            <section class="luna">
+              <h4><span class="moon"></span>Лунная аналитика</h4>
+              <div id="vkInsight"></div>
+            </section>
+            <div class="vk-line period">
+              <select aria-label="Метрика" id="vkMetric"></select>
+              <select aria-label="Период" id="vkRange">
+                <option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option>
+              </select>
+            </div>
+            <div id="vkChart"></div>
+            <div id="vkSummary"></div>
+            <details id="vkAdvanced">
+              <summary>Углублённая статистика ВК</summary>
+              <p>Для охватов, посещений и реакций нужен пользовательский ключ ВК с правом на статистику группы. Он используется для одного запроса и не сохраняется.</p>
+              <form id="vkStatsForm" autocomplete="off">
+                <input type="password" id="vkStatsKey" placeholder="Ключ пользователя ВК" aria-label="Ключ пользователя ВК для статистики" autocomplete="new-password" maxlength="8192" required>
+                <button class="primary">Загрузить 90 дней</button>
+              </form>
+            </details>
+            <section id="vkAudience">
+              <h4>Аудитория и интересы</h4>
+              <div id="vkBreakdown"></div>
+              <p>Анализ учитывает до 1 000 первых участников по ID. Из доступных открытых анкет сохраняются только общие показатели. Темы могут пересекаться.</p>
+            </section>
+          </div>
+          <div class="vk-line vk-bottom">
+            <button id="vkReplace">Заменить ключ</button>
+            <button id="vkDisconnect">Отключить</button>
+          </div>
+        </div>
       </div>
-      <button id="vkReplace" type="button" hidden>Заменить ключ</button>
-      <div id="vkCredentials">
-      <label for="vkKey">Ключ доступа сообщества</label>
-      <input type="password" id="vkKey" autocomplete="new-password" maxlength="8192" required spellcheck="false">
-      <p>В управлении сообществом ВК откройте «Работа с API» → «Ключи доступа». Группа определится по ключу.</p>
-      <p id="vkStorage"></p>
-      </div>
-      <p class="formError" id="vkError" role="alert" hidden></p>
-      <p id="vkFeedback" role="status" hidden></p>
-      <div class="row actions">
-        <button type="button" id="vkDisconnect" hidden>Отключить</button>
-        <button type="submit" id="vkConnect" class="primary">Подключить</button>
-      </div>
-    </form>
+    </section>
   </dialog>
   <div id="toast" role="status" hidden></div>
 </body>

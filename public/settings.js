@@ -41,6 +41,8 @@ let catalogStarted = false;
 
 function showPanel(panel) {
   if (saving) return;
+  prefs.classList.toggle('vk-wide', panel === 'vk' && serverMode);
+  if (panel === 'vk' && serverMode) renderVk();
   for (const tab of tabs) {
     const active = tab.dataset.panel === panel;
     tab.setAttribute('aria-pressed', String(active));
@@ -56,6 +58,7 @@ function showPanel(panel) {
 function openSettings(panel = 'cloud') {
   if (serverMode && !preferences) return;
   catalogStarted = false;
+  $('vkSearch').value = '';
   $('personaError').hidden = true;
   for (const [field, value] of Object.entries(persona)) {
     $('personaForm').elements.namedItem(field).value = value;
@@ -65,7 +68,6 @@ function openSettings(panel = 'cloud') {
     $('vkFeedback').hidden = true;
     $('vkError').hidden = !vk.readError;
     $('vkError').textContent = vk.readError ? 'Не удалось прочитать настройки ВК. Введите ключ заново.' : '';
-    renderVk();
     const {hasKey, savedKey, selectedModel, windows, readError} = preferences;
     keyInput.value = '';
     keyInput.placeholder = hasKey ? 'Ключ задан · введите новый для замены' : 'Вставьте ключ Cloud.ru';
@@ -127,6 +129,8 @@ prefs.onclose = () => {
   ++loadId;
   keyInput.value = '';
   $('vkKey').value = '';
+  $('vkStatsKey').value = '';
+  prefs.classList.remove('vk-wide');
 };
 keyInput.oninput = () => {
   if (keyInput.value.trim()) $('enabled').checked = true;
@@ -181,79 +185,4 @@ $('personaForm').onsubmit = async event => {
     saving = false;
     submit.disabled = false;
   }
-};
-
-function editToken(editing) {
-  $('vkCredentials').hidden = $('vkConnect').hidden = !editing;
-  $('vkKey').disabled = !editing;
-  $('vkReplace').hidden = !vk.group;
-  $('vkReplace').textContent = editing ? 'Отменить замену' : 'Заменить ключ';
-  if (!editing) $('vkKey').value = '';
-}
-$('vkReplace').onclick = () => {
-  editToken($('vkCredentials').hidden);
-  if (!$('vkCredentials').hidden) $('vkKey').focus();
-};
-
-function renderVk() {
-  const group = vk.group;
-  editToken(!group);
-  $('vkName').textContent = group?.name || 'Сообщество ВК';
-  $('vkStatus').textContent = group ? 'Подключено · ID ' + group.id : 'Не подключено';
-  $('vkGroup').hidden = !group;
-  $('memberCount').textContent = group?.members?.toLocaleString('ru-RU') ?? '—';
-  $('unreadCount').textContent = '—';
-  $('vkKey').placeholder = group ? 'Новый ключ для замены' : 'Вставьте ключ сообщества';
-  $('vkConnect').textContent = group ? 'Заменить ключ' : 'Подключить';
-  $('vkDisconnect').hidden = !group && !vk.readError;
-  $('vkStorage').textContent = preferences.windows
-    ? 'Windows зашифрует ключ для вашей учётной записи.'
-    : 'Ключ хранится в локальном файле без шифрования с доступом только для владельца.';
-}
-
-async function vkAction(action) {
-  if (saving || (action === 'connect' && $('vkCredentials').hidden)) return;
-  const error = $('vkError');
-  const feedback = $('vkFeedback');
-  const data = {action};
-  if (action === 'connect') data.key = $('vkKey').value.trim();
-  saving = true;
-  error.hidden = true;
-  feedback.textContent = 'Выполняю запрос…';
-  feedback.hidden = false;
-  const controls = $('vkForm').querySelectorAll('button, input');
-  controls.forEach(control => control.disabled = true);
-  try {
-    const result = await api('vk', data);
-    if (action === 'unread') {
-      $('unreadCount').textContent = result.unread.toLocaleString('ru-RU');
-      feedback.textContent = 'Счётчик обновлён';
-    } else {
-      vk = result;
-      $('vkKey').value = '';
-      renderVk();
-      feedback.textContent = {
-        connect: 'Сообщество подключено',
-        refresh: 'Данные обновлены',
-        disconnect: 'Локальный ключ удалён'
-      }[action];
-    }
-  } catch (failure) {
-    feedback.hidden = true;
-    error.hidden = false;
-    error.textContent = failure.message;
-  } finally {
-    saving = false;
-    controls.forEach(control => control.disabled = false);
-    $('vkKey').disabled = $('vkCredentials').hidden;
-  }
-}
-$('vkForm').onsubmit = event => {
-  event.preventDefault();
-  vkAction('connect');
-};
-$('vkRefresh').onclick = () => vkAction('refresh');
-$('vkUnread').onclick = () => vkAction('unread');
-$('vkDisconnect').onclick = () => {
-  if (confirm('Отключить сообщество и удалить сохранённый ключ ВК?')) vkAction('disconnect');
 };

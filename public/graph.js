@@ -7,6 +7,7 @@ const topicStep = step * .13;
 const iconStep = step * .14;
 const polar = (a, r) => [Math.sin(a) * r, -Math.cos(a) * r];
 let width, height, radius, scale = 1, offsetX = 0, offsetY = 0;
+let groupId = null;
 let selected = null, hovered = null, targets = [], frame;
 
 function circle(x, y, r, color, line = 0) {
@@ -169,6 +170,69 @@ function core() {
   ctx.fillText('TENMIREIKA',0,r*.5);
 }
 
+function groupMapActive() {
+  return selected === vkSection && vk.groups?.length > 0;
+}
+
+function groupRings(count) {
+  // Distribute circles by circumference, then bound their size by both gaps.
+  const distances = count <= 12 ? [.62] : count <= 32 ? [.42,.78] :
+    count <= 62 ? [.36,.595,.83] : [.32,.495,.67,.845];
+  let remaining = count;
+  return distances.map((distance,i) => {
+    const total = distances.slice(i).reduce((a,b) => a+b,0);
+    const n = Math.round(remaining*distance/total);
+    remaining -= n;
+    return {distance, n};
+  });
+}
+function drawGroups() {
+  const count = vk.groups.length;
+  const rings = groupRings(count);
+  const gap = rings.length === 1 ? .42 : rings[1].distance-rings[0].distance;
+  const chord = Math.min(...rings.map(({distance,n}) =>
+    n === 1 ? 1 : 2*distance*Math.sin(Math.PI/n)));
+  const size = radius*Math.min(.125,.424*gap,.424*chord);
+  const r = radius * .18;
+  glow(0,0,r*1.6,'#277fff','38');
+  circle(0,0,r,'#0e253b');
+  circle(0,0,r,'#70aaff',1.5);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#b7d8ff';
+  ctx.font = 'bold '+r*.46+'px Arial';
+  ctx.fillText('ВК',0,-r*.15);
+  ctx.font = r*.22+'px Arial';
+  ctx.fillText(count+' / 100',0,r*.38);
+  let index = 0;
+  for (const [ring, layout] of rings.entries()) {
+    const distance = radius*layout.distance;
+    const n = layout.n;
+    circle(0,0,distance,'#38618a88',.8);
+    for (let j = 0; j < n; j++) {
+      const group = vk.groups[index];
+      const angle = tau*(j + (ring%2 ? .5 : 0))/n;
+      const [x,y] = polar(angle,distance);
+      const current = group.id === groupId;
+      const color = current ? '#62f3d0' : '#81baff';
+      line(...polar(angle,r),x,y,color+'27');
+      glow(x,y,size*1.7,color,current?'59':'22');
+      circle(x,y,size,current?'#113a3d':'#0e2035');
+      circle(x,y,size,color,current?2:1);
+      ctx.fillStyle = color;
+      ctx.font = 'bold '+Math.max(7,Math.min(19,size*.77))+'px Arial';
+      ctx.fillText(String(index+1),x,y,size*1.7);
+      if (count<=12) {
+        ctx.font = Math.max(9,Math.min(14,radius*.037))+'px Arial';
+        ctx.fillStyle = '#e2efff';
+        ctx.fillText(group.name.length>15 ? group.name.slice(0,14)+'…' : group.name,x,y+size+11,radius*.41);
+      }
+      targets.push({x,y,r:size*1.12,group,section:vkSection});
+      index++;
+    }
+  }
+}
+
 function draw() {
   frame = null;
   if (!radius) return;
@@ -179,28 +243,32 @@ function draw() {
   ctx.translate(width/2 + offsetX,height/2 + offsetY);
   ctx.scale(scale,scale);
   background();
-  sections.forEach(s => {
-    ctx.globalAlpha = selected && selected !== s ? .38 : .92;
-    outerGroup(s,s.index*step);
-  });
-  const focus = hovered || selected;
-  if (focus) {
-    ctx.globalAlpha = 1;
-    for (const other of focus.related) {
-      ctx.beginPath();
-      ctx.moveTo(...polar(focus.index*step,.32*radius));
-      ctx.quadraticCurveTo(0,0,...polar(other*step,.32*radius));
-      ctx.strokeStyle = focus.color+'99';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
+  if (groupMapActive()) {
+    drawGroups();
+  } else {
+    sections.forEach(s => {
+      ctx.globalAlpha = selected && selected !== s ? .38 : .92;
+      outerGroup(s,s.index*step);
+    });
+    const focus = hovered || selected;
+    if (focus) {
+      ctx.globalAlpha = 1;
+      for (const other of focus.related) {
+        ctx.beginPath();
+        ctx.moveTo(...polar(focus.index*step,.32*radius));
+        ctx.quadraticCurveTo(0,0,...polar(other*step,.32*radius));
+        ctx.strokeStyle = focus.color+'99';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
     }
+    sections.forEach(s => {
+      ctx.globalAlpha = focus && focus !== s && !focus.related.includes(s.index) ? .46 : 1;
+      sector(s);
+    });
+    ctx.globalAlpha = 1;
+    core();
   }
-  sections.forEach(s => {
-    ctx.globalAlpha = focus && focus !== s && !focus.related.includes(s.index) ? .46 : 1;
-    sector(s);
-  });
-  ctx.globalAlpha = 1;
-  core();
   ctx.restore();
   $('percent').textContent = Math.round(scale*100)+'%';
 }
@@ -227,6 +295,7 @@ function hit(x,y) {
   const match = targets.find(t => t.r ? Math.hypot(t.x-X,t.y-Y) < t.r :
     Math.abs(t.x-X)<t.rx && Math.abs(t.y-Y)<t.ry);
   if (match) return match;
+  if (groupMapActive()) return;
   const angle = (Math.atan2(X,-Y)+tau)/step;
   if (r>.3 && r<.62 && Math.abs(angle-Math.round(angle))<.43) {
     const section = sections[Math.round(angle)%sections.length];
@@ -237,6 +306,9 @@ function hit(x,y) {
 function choose(section) {
   selected = section;
   $('selection').hidden = !section;
+  $('total').textContent = groupMapActive() ? 'Группы ВК' : sections.reduce((n,s)=>n+s.topics.length,0)+' тем';
+  $('count').textContent = groupMapActive() ? vk.groups.length+' / 100' : sections.length+' разделов';
+  $('configureSection').lastChild.textContent = section === vkSection ? 'Группы' : 'Настроить';
   $('configureSection').hidden = section !== personalitySection && section !== vkSection;
   $('discuss').innerHTML = icon('chat');
   $('discuss').append('Обсудить' + (section ? ' · '+section.name : ''));
@@ -313,14 +385,23 @@ canvas.onpointermove = e => {
   canvas.style.cursor = 'pointer';
   const tip = $('tooltip');
   tip.hidden = false;
-  tip.textContent = match.core ? 'Вся карта' : match.section.name+' · '+(match.topic || '6 тем');
+  tip.textContent = match.group ? match.group.name + ' · ' + vkNumber(match.group.members) : match.core ? 'Вся карта' : match.section.name+' · '+(match.topic || '6 тем');
   tip.style.left = Math.max(4, Math.min(width-tip.offsetWidth-8,x+14))+'px';
   tip.style.top = (y < 58 ? y+16 : y-tip.offsetHeight-12)+'px';
 };
 canvas.onpointerleave = clearHover;
 canvas.onpointerup = e => {
   if (!drag || !e.isPrimary) return;
-  if (!drag.moved) choose(hit(e.offsetX,e.offsetY)?.section || null);
+  if (!drag.moved) {
+    const match = hit(e.offsetX,e.offsetY);
+    if (match?.group) {
+      groupId = match.group.id;
+      if (!busy) openSettings('vk');
+      render();
+    } else if (!groupMapActive() || match?.core) {
+      choose(match?.section || null);
+    }
+  }
   drag = null;
   clearHover();
 };

@@ -142,6 +142,52 @@ def check_persona_vk(page):
         assert completion.call_count == 1
 
 
+def check_luna(page):
+    from tests.test_luna import sample_vk
+    with running_server() as url, patch('vk_community.request_vk', side_effect=sample_vk):
+        for i in range(1, 100):
+            result = page.request.post(url + '/api/vk', headers={'Origin': url},
+                                       data={'action': 'connect', 'key': f'g{i}'})
+            assert result.ok
+        page.goto(url)
+        page.click('#vkOrbit')
+        page.click('#configureSection')
+        page.click('#vkAdd')
+        page.fill('#vkKey', 'g100')
+        page.click('#vkConnect')
+        expect(page.locator('#vkName')).to_have_text('Группа 100')
+        expect(page.locator('#vkAdd')).to_be_disabled()
+        page.click('#vkShow')
+        page.wait_for_function('() => targets.filter(t => t.group).length === 100')
+        assert page.evaluate("""() => targets.every(a => {
+            const found = hit(width/2+a.x, height/2+a.y);
+            return found?.group?.id === a.group.id && targets.every(b =>
+                a === b || Math.hypot(a.x-b.x,a.y-b.y) > a.r+b.r);
+        })""")
+        coords = page.evaluate("""() => {
+            const target = targets.find(t => t.group.id === 25);
+            return [width/2+target.x,height/2+target.y];
+        }""")
+        rect = page.locator('#graph').bounding_box()
+        page.mouse.click(rect['x']+coords[0], rect['y']+coords[1])
+        expect(page.locator('#vkName')).to_have_text('Группа 25')
+        page.click('#vkSample')
+        expect(page.locator('#vkBreakdown')).to_contain_text('Кино и сериалы')
+        page.click('#vkAdvanced summary')
+        page.fill('#vkStatsKey', 'private-user-key')
+        page.click('#vkStatsForm button')
+        expect(page.locator('#vkInsight')).to_contain_text('Прогноз')
+        expect(page.locator('#vkStatsKey')).to_have_value('')
+        expect(page.locator('#vkChart svg')).to_be_visible()
+        page.select_option('#vkRange', '7')
+        expect(page.locator('#vkChart circle')).to_have_count(7)
+        page.fill('#vkSearch', 'Группа 85')
+        page.click('#vkList button')
+        expect(page.locator('#vkName')).to_have_text('Группа 85')
+        expect(page.locator('#vkInsight')).not_to_contain_text('Прогноз на')
+        expect(page.locator('#vkBreakdown')).not_to_contain_text('Кино и сериалы')
+
+
 def check_chat(page):
     page.locator('#suggestions button').first.click()
     expect(page.locator('.links button')).to_have_count(18)
@@ -230,6 +276,7 @@ if __name__ == '__main__':
         check_settings(page)
         page.set_viewport_size({'width': 1366, 'height': 768})
         check_persona_vk(page)
+        check_luna(page)
         assert not errors, errors
         browser.close()
         print('OK')

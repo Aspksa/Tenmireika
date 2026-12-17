@@ -1,0 +1,166 @@
+"""Aggregate VK statistics and replay an adaptive one-day forecast per community."""
+import json
+import re
+import sqlite3
+from collections import Counter
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
+from statistics import mean
+
+MSK = timezone(timedelta(hours=3))
+TOPICS = {
+    'Музыка': r'музык|гитар|концерт|вокал|музыкан|music|джаз|рок-н-ролл',
+    'Кино и сериалы': r'кино|фильм|сериал|аниме|movie|cinema',
+    'Чтение': r'книг|литератур|чтени|поэзи|фантастик|books',
+    'Игры': r'игр[аыоу]|гейм|киберспорт|games|gaming',
+    'Спорт': r'спорт|бег\b|футбол|фитнес|йог[аи]|хокке|плавани|велосипед',
+    'Технологии': r'программир|робототех|нейросет|компьютер|python|javascript|технологи',
+    'Путешествия': r'путешеств|туризм|поход|travel',
+    'Искусство': r'рисова|фотограф|живопис|искусств|дизайн|танц|театр',
+    'Кулинария': r'кулинар|рецепт|выпечк|готовить|cooking',
+    'Образование': r'обучени|изучени|наук[аи]|язык|образовани',
+    'Природа и животные': r'природ|животн|садовод|собак|кошк|рыбалк',
+}
+MEDIA_FIELDS = {'music': 'Музыка', 'books': 'Чтение', 'movies': 'Кино и сериалы', 'games': 'Игры'}
+METRICS = {
+    'reach': ('reach', 'reach_subscribers', 'mobile_reach'),
+    'visitors': ('visitors', 'views', 'mobile_views'),
+    'activity': ('likes', 'comments', 'copies', 'hidden', 'subscribed', 'unsubscribed'),
+}
+
+
+def today():
+    return datetime.now(MSK).date()
+
+
+def audience(profiles):
+    """Count once per topic per profile. Never persist free text or rare buckets."""
+    topics, cities = Counter(), Counter()
+    seen = set()
+    filled = matched = located = 0
+    for person in profiles:
+        if not isinstance(person, dict) or person.get('deactivated') or person.get('is_closed'):
+            continue
+        uid = person.get('id')
+        if type(uid) is not int or uid in seen:
+            continue
+        seen.add(uid)
+        city = person.get('city')
+        if isinstance(city, dict) and isinstance(city.get('title'), str):
+            cities[city['title'][:60]] += 1
+            located += 1
+        values = {k: v.strip().lower() for k, v in person.items()
+                  if k in ('interests', 'activities', *MEDIA_FIELDS) and isinstance(v, str)
+                  and len(v.strip()) >= 2 and v.strip().lower() not in ('нет', 'не указано', 'нету')}
+        if not values:
+            continue
+        filled += 1
+        text = ' '.join(values.values())
+        tags = {label for name, label in MEDIA_FIELDS.items() if name in values}
+        tags.update(label for label, pattern in TOPICS.items() if re.search(pattern, text))
+        topics.update(tags)
+        matched += bool(tags)
+
+    def common(counts):
+        return [{'name': name, 'count': count} for name, count in counts.most_common(10) if count >= 5]
+
+    return {'sample': len(seen), 'filled': filled, 'matched': matched, 'located': located,
+            'topics': common(topics), 'cities': common(cities)}
+
+
+def normalize_stats(periods, end):
+    rows = {}
+    for period in periods:
+        if not isinstance(period, dict):
+            continue
+        start = period.get('period_from')
+        try:
+            if isinstance(start, str) and '-' in start:
+                day = date.fromisoformat(start[:10])
+            else:
+                day = datetime.fromtimestamp(int(start), MSK).date()
+        except (ValueError, TypeError, OSError, OverflowError):
+            continue
+        if not end - timedelta(days=90) <= day < end:
+            continue
+        row = {}
+        for group, fields in METRICS.items():
+            source = period.get(group)
+            if isinstance(source, dict):
+                row.update({name: source[name] for name in fields
+                            if type(source.get(name)) is int and source[name] >= 0})
+        if row:
+            rows[day.isoformat()] = row
+    return rows
+
+
+def forecast(points):
+    """Walk forward without future data. Favor experts with lower recent absolute error."""
+    if len(points) < 5:
+        return None
+    values = []
+    losses = [0., 0., 0.]
+    errors = []
+    weights = [1/3] * 3
+
+    def predict():
+        latest = values[-1]
+        estimates = (latest, mean(values[-3:]), max(0, latest + (latest - values[-4]) / 3))
+        return estimates, sum(w * v for w, v in zip(weights, estimates))
+
+    previous = None
+    for stamp, value in points:
+        day = date.fromisoformat(stamp)
+        if previous and (day - previous).days != 1:
+            values.clear()
+        if len(values) >= 4:
+            estimates, prediction = predict()
+            errors.append(abs(value - prediction))
+            losses = [.8*loss + .2*abs(value-estimate) for loss, estimate in zip(losses, estimates)]
+            # Half a count is the rounding tolerance for our integer targets.
+            scores = [1/(.5+loss)**2 for loss in losses]
+            weights = [score/sum(scores) for score in scores]
+        previous = day
+        values.append(value)
+    if not errors or len(values) < 5:
+        return None
+    return {'date': (previous + timedelta(days=1)).isoformat(), 'estimate': round(predict()[1]),
+            'mae': round(mean(errors), 1), 'checks': len(errors),
+            'weights': [round(weight, 3) for weight in weights]}
+
+
+class Analytics:
+    def __init__(self, path):
+        self.path = path
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS observations (
+                community INTEGER, day TEXT, category TEXT, payload TEXT NOT NULL,
+                PRIMARY KEY (community, day, category))""")
+
+    def record(self, group_id, category, rows):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.executemany('INSERT OR REPLACE INTO observations VALUES(?,?,?,?)',
+                           [(group_id, day, category, json.dumps(row)) for day, row in rows.items()])
+
+    def report(self, group_id):
+        history, samples = {}, []
+        with closing(sqlite3.connect(self.path)) as db:
+            rows = db.execute('''SELECT day, category, payload FROM observations
+                                 WHERE community=? ORDER BY day''', (group_id,))
+            for day, category, payload in rows:
+                if category == 'audience':
+                    samples.append({'day': day, **json.loads(payload)})
+                else:
+                    history.setdefault(day, {}).update(json.loads(payload))
+        models = {}
+        for metric in ('members', 'reach', 'visitors'):
+            series = [(day, row[metric]) for day, row in history.items() if metric in row]
+            model = forecast(series)
+            if model:
+                models[metric] = model
+        return {'daily': [{'day': day, **row} for day, row in history.items()],
+                'samples': samples[-2:], 'models': models, 'today': today().isoformat()}
+
+    def forget(self, group_id):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('DELETE FROM observations WHERE community=?', (group_id,))
