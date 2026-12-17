@@ -44,7 +44,7 @@
     <section class="chat" aria-label="Чат">
       <header>
         <button class="mobile" id="back" data-icon="back" aria-label="К карте"></button>
-        <span class="chat-icon" data-icon="chat"></span><h2>Чат</h2>
+        <span class="chat-icon" data-icon="chat"></span><h2>Чат</h2><span id="mode" hidden></span>
         <div class="space"></div>
         <button id="history" data-icon="history" aria-label="История чатов"></button>
         <button id="new" data-icon="new" aria-label="Новый чат"></button>
@@ -62,6 +62,7 @@
         </div>
         <div id="messages" role="log" aria-live="polite"></div>
       </div>
+      <div id="notice" role="status" hidden></div>
       <form id="composer">
         <div id="attachment" hidden><span></span><button type="button" id="remove" data-icon="close" aria-label="Удалить файл"></button></div>
         <textarea rows="1" id="query" placeholder="Напишите сообщение..." aria-label="Сообщение" maxlength="4000"></textarea>

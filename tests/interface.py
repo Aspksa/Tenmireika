@@ -1,16 +1,65 @@
-"""Run against the static server described in README.md."""
+"""Run from the repository root with python -m tests.interface."""
+from contextlib import contextmanager
+from pathlib import Path
 from shutil import which
 
-from playwright.sync_api import sync_playwright
+from tempfile import TemporaryDirectory
+from threading import Thread
+from unittest.mock import patch
+
+from playwright.sync_api import expect, sync_playwright
+
+from server import ClientError, create_server
+
+
+@contextmanager
+def running_server(key=''):
+    with TemporaryDirectory() as directory:
+        with create_server(0, Path(directory) / 'test.sqlite3', key) as server:
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                yield f'http://127.0.0.1:{server.server_port}'
+            finally:
+                server.shutdown()
+                thread.join()
+
+
+def check_cloud(page):
+    with running_server('dummy-test-key') as url, patch('server.completion') as completion:
+        completion.return_value = 'Ответ модели'
+        page.goto(url)
+        expect(page.locator('#mode')).to_have_text('Cloud.ru')
+        state = page.request.get(url + '/api/state')
+        assert 'dummy-test-key' not in state.text()
+        assert page.request.get(url + '/data/tenmireika.sqlite3').status == 404
+        assert page.request.get(url + '/server.py').status == 404
+        assert page.request.post(url + '/api/turn', data={},
+                                 headers={'Origin': 'https://example.org'}).status == 403
+        page.click('#scope')
+        page.get_by_text('Дизайн', exact=True).click()
+        page.fill('#query', 'Проверка')
+        page.click('#send')
+        expect(page.locator('#messages')).to_contain_text('Ответ модели')
+        assert 'Дизайн' in completion.call_args.args[2][0]['content']
+        page.reload()
+        expect(page.locator('#messages')).to_contain_text('Ответ модели')
+        completion.side_effect = ClientError(502, 'Ошибка API')
+        page.fill('#query', 'Повторить')
+        page.click('#send')
+        expect(page.locator('#notice')).to_have_text('Ошибка API')
+        expect(page.locator('#query')).to_have_value('Повторить')
+        expect(page.locator('#send')).to_be_enabled()
+
 
 
 def check_chat(page):
     page.locator('#suggestions button').first.click()
-    assert page.locator('.links button').count() == 16
+    expect(page.locator('.links button')).to_have_count(16)
     page.locator('.links button').nth(1).click()
     assert 'Дизайн' in page.inner_text('#scope')
     page.click('#discuss')
-    assert 'Иконки' in page.inner_text('#messages')
+    expect(page.locator('#messages')).to_contain_text('Иконки')
 
     page.click('#new')
     page.click('#search')
@@ -19,15 +68,15 @@ def check_chat(page):
     assert 'Разработка' in page.inner_text('#scope')
     page.fill('#query', 'Покажи связи')
     page.press('#query', 'Enter')
-    assert 'Нейросети' in page.inner_text('#messages')
+    expect(page.locator('#messages')).to_contain_text('Нейросети')
     page.reload()
-    assert 'Нейросети' in page.inner_text('#messages')
+    expect(page.locator('#messages')).to_contain_text('Нейросети')
 
     page.click('#new')
     page.click('#history')
     assert page.locator('#results button').count() == 2
     page.locator('#results button').last.click()
-    assert 'Иконки' in page.inner_text('#messages')
+    expect(page.locator('#messages')).to_contain_text('Иконки')
 
     page.click('#new')
     page.set_input_files('#file', {
@@ -37,8 +86,8 @@ def check_chat(page):
     })
     page.get_by_text('test.txt').wait_for()
     page.click('#send')
-    assert 'Разработка' in page.inner_text('#messages')
-    assert 'Дизайн' in page.inner_text('#messages')
+    expect(page.locator('#messages')).to_contain_text('Разработка')
+    expect(page.locator('#messages')).to_contain_text('Дизайн')
 
 
 def check_map(page):
@@ -58,7 +107,7 @@ def check_map(page):
     page.mouse.click(rect['width']/2, rect['y'] + rect['height']*.30)
     assert 'Проекты' in page.inner_text('#scope')
     page.click('#discuss')
-    assert 'Команда' in page.inner_text('#messages')
+    expect(page.locator('#messages')).to_contain_text('Команда')
 
 
 def check_mobile(page):
@@ -69,7 +118,7 @@ def check_mobile(page):
     page.get_by_text('Заметки', exact=True).click()
     page.fill('#query', 'темы')
     page.click('#send')
-    assert 'Черновики' in page.inner_text('#messages')
+    expect(page.locator('#messages')).to_contain_text('Черновики')
     page.click('#back')
     assert page.is_visible('#graph')
 
@@ -81,10 +130,14 @@ if __name__ == '__main__':
         page.set_default_timeout(5000)
         errors = []
         page.on('pageerror', lambda error: errors.append(error.stack))
-        page.goto('http://127.0.0.1:3000')
-        check_chat(page)
-        check_map(page)
-        check_mobile(page)
+        with running_server() as url:
+            page.goto(url)
+            expect(page.locator('#mode')).to_have_text('Локально')
+            check_chat(page)
+            check_map(page)
+            check_mobile(page)
+        page.set_viewport_size({'width': 1366, 'height': 768})
+        check_cloud(page)
         assert not errors, errors
         browser.close()
         print('OK')

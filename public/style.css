@@ -124,3 +124,6 @@ dialog::backdrop { background: #020711aa; backdrop-filter: blur(5px) }
   #selection { top: auto; bottom: 80px }
   .zoom { right: 16px; bottom: 18px }
 }
+#mode { font-size: 12px; color: var(--mint); background: #64eecd10; border-radius: 12px; padding: 4px 9px }
+#notice { margin: 8px var(--pad) 14px; color: #b6d5e0; font-size: 14px; line-height: 1.4 }
+button:disabled, textarea:disabled { opacity: .6; cursor: wait }

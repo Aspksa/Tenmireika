@@ -34,13 +34,61 @@ mobile.addEventListener('change', () => {
 const query = $('query');
 const storageKey = 'tenmireika.chats.v1';
 let chats = [], current, attachment;
-try {
-  chats = JSON.parse(localStorage.getItem(storageKey) || '[]');
-  current = chats[0];
-} catch { /* The interface also works without persistent storage. */ }
+const serverMode = document.body.dataset.server === 'local';
+let cloudModel, busy = false;
 
+function notice(text) {
+  $('notice').textContent = text;
+  $('notice').hidden = !text;
+}
+function setBusy(value) {
+  busy = value;
+  for (const id of ['new','history','send','discuss','query','attach','remove']) {
+    $(id).disabled = value;
+  }
+  document.querySelectorAll('#suggestions button').forEach(button => button.disabled = value);
+}
+async function api(path, body) {
+  let response;
+  try {
+    response = await fetch('/api/' + path, body ? {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+    } : {});
+  } catch {
+    throw new Error('Нет связи с Tenmireika. Проверьте, запущен ли сервер.');
+  }
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Ошибка сервера.');
+  return result;
+}
+async function initializeChat() {
+  if (serverMode) {
+    setBusy(true);
+    try {
+      const state = await api('state');
+      chats = state.chats;
+      cloudModel = state.model;
+      $('mode').hidden = false;
+      $('mode').textContent = cloudModel ? 'Cloud.ru' : 'Локально';
+      $('mode').title = cloudModel ? cloudModel + ' · История в SQLite' : 'История в SQLite';
+    } catch (error) {
+      notice(error.message + ' Обновите страницу.');
+      return;
+    }
+    setBusy(false);
+  } else {
+    try {
+      chats = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    } catch { /* The static demo also works without persistent storage. */ }
+  }
+  current = chats[0];
+  if (current) choose(sections[current.scope] || null);
+  displayChat();
+}
 function save() {
-  chats = [current, ...chats.filter(chat => chat !== current)].slice(0,30);
+  chats = [current, ...chats.filter(chat => chat !== current)];
+  if (serverMode) return;
+  chats = chats.slice(0,30);
   try {
     localStorage.setItem(storageKey, JSON.stringify(chats));
   } catch {
@@ -224,20 +272,55 @@ function clearDraft() {
   query.style.height = '';
   $('remove').click();
 }
-function send(text) {
+function mapContext() {
+  const relevant = selected ? [selected,...selected.related.map(i=>sections[i])] : sections;
+  return ['Выбранный раздел — ' + (selected?.name || 'Вся карта'), ...relevant.map(section =>
+    section.name + ' — ' + section.topics.join(', ') +
+    '. Связи — ' + section.related.map(i => sections[i].name).join(', ')
+  )].join('\n');
+}
+async function send(text) {
+  if (busy) return;
   if (!text && !attachment) return query.focus();
-  const response = reply(text,attachment);
   const question = {role:'question',text:[text,attachment?.name].filter(Boolean).join('\n')};
-  const answer = {role:'answer', text: response.text, links: response.links.map(s => s.index)};
-  if (!current) current = {title:question.text.slice(0,70),messages:[]};
-  current.messages.push(question, answer);
-  current.scope = selected?.index;
+  const scope = selected?.index;
+  const cloud = !!cloudModel && !attachment;
+  const turn = {id:current?.id, question:question.text, scope, cloud};
+  if (cloud) {
+    turn.context = mapContext();
+  } else {
+    const local = reply(text, attachment);
+    turn.answer = local.text;
+    turn.links = local.links.map(section => section.index);
+  }
+  let result = turn;
+  const focused = document.activeElement === query;
+  notice('');
+  if (serverMode) {
+    setBusy(true);
+    $('welcome').hidden = true;
+    appendMessage(question);
+    $('feed').scrollTop = $('feed').scrollHeight;
+    notice(cloud ? 'Cloud.ru готовит ответ…' : 'Сохраняю…');
+    try {
+      result = await api('turn', turn);
+      notice('');
+    } catch (error) {
+      displayChat();
+      notice(error.message);
+      if (!query.value) query.value = text;
+      return;
+    } finally {
+      setBusy(false);
+      if (focused) query.focus();
+    }
+  }
+  if (!current) current = {id:result.id, title:question.text.slice(0,70),messages:[]};
+  current.messages.push(question, {role:'answer', text:result.answer, links:result.links});
+  current.scope = scope;
   save();
-  $('welcome').hidden = true;
-  appendMessage(question);
-  appendMessage(answer);
   clearDraft();
-  $('feed').scrollTop = $('feed').scrollHeight;
+  displayChat();
 }
 $('composer').onsubmit = e => {
   e.preventDefault();
@@ -254,6 +337,7 @@ query.onkeydown = e => {
   }
 };
 $('new').onclick = () => {
+  notice('');
   current = null;
   choose(null);
   clearDraft();
@@ -285,14 +369,16 @@ $('file').onchange = async () => {
     label.textContent = 'Нужен TXT, MD, CSV или JSON до 200 КБ';
     return;
   }
+  setBusy(true);
   try {
     const content = await file.text();
     if ($('file').files[0] !== file) return;
     attachment = {name:file.name,content};
-    label.textContent = file.name;
+    label.textContent = file.name + ' · Локальный поиск';
   } catch {
     label.textContent = 'Не удалось прочитать файл';
+  } finally {
+    setBusy(false);
   }
 };
-if (current) choose(sections[current.scope] || null);
-displayChat();
+initializeChat();

@@ -1,0 +1,259 @@
+"""Local, single-user Tenmireika server. Only Python's standard library is needed."""
+import argparse
+import getpass
+from http.client import HTTPException
+import json
+import os
+import sqlite3
+import sys
+import webbrowser
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from uuid import uuid4
+
+PUBLIC = Path(__file__).resolve().parent / 'public'
+DATABASE = PUBLIC.parent / 'data' / 'tenmireika.sqlite3'
+ENDPOINT = 'https://foundation-models.api.cloud.ru/v1/chat/completions'
+DEFAULT_MODEL = 'ai-sage/GigaChat3-10B-A1.8B'
+ASSETS = {
+    'index.html': 'text/html; charset=utf-8',
+    'logo.svg': 'image/svg+xml',
+    'style.css': 'text/css; charset=utf-8',
+    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'chat')},
+}
+
+
+class ClientError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def initialize(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS turns (
+                id INTEGER PRIMARY KEY,
+                chat TEXT NOT NULL,
+                scope INTEGER,
+                question TEXT NOT NULL,
+                answer TEXT NOT NULL,
+                links TEXT NOT NULL,
+                cloud INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS chat_turns ON turns(chat, id);
+        """)
+
+
+def history(db):
+    chats = {}
+    for chat, scope, question, answer, links in db.execute(
+        'SELECT chat, scope, question, answer, links FROM turns ORDER BY id'
+    ):
+        # Move recently updated conversations to the end, then reverse once.
+        item = chats.pop(chat, None) or {'id': chat, 'title': question[:70], 'messages': []}
+        item['scope'] = scope
+        item['messages'].extend([
+            {'role': 'question', 'text': question},
+            {'role': 'answer', 'text': answer, 'links': json.loads(links)},
+        ])
+        chats[chat] = item
+    return list(reversed(chats.values()))
+
+
+def prompt(db, chat, context, question):
+    messages = [{
+        'role': 'system',
+        'content': ('Ты помощник Tenmireika. Отвечай по-русски. Учитывай карту знаний '
+                    'и выбранный раздел. Не выдумывай содержимое файлов пользователя.\n' + context)
+    }]
+    # Exclude local-only turns and attachment names from remote context.
+    rows = db.execute(
+        'SELECT question, answer FROM turns WHERE chat=? AND cloud=1 ORDER BY id DESC LIMIT 6',
+        (chat,)
+    ).fetchall()
+    for previous, answer in reversed(rows):
+        messages.append({'role': 'user', 'content': previous[:1500]})
+        messages.append({'role': 'assistant', 'content': answer[:2500]})
+    messages.append({'role': 'user', 'content': question})
+    return messages
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def completion(key, model, messages):
+    payload = {'model': model, 'messages': messages, 'max_tokens': 2048, 'stream': False}
+    request = Request(ENDPOINT, json.dumps(payload).encode(), headers={
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + key,
+    })
+    try:
+        with build_opener(NoRedirect).open(request, timeout=90) as response:
+            result = json.load(response)
+        text = result['choices'][0]['message']['content']
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError
+        return text.strip()
+    except HTTPError as exc:
+        errors = {
+            400: 'Проверьте модель и длину сообщения.',
+            401: 'Ключ не принят. Перезапустите Tenmireika и введите API-ключ заново.',
+            402: 'Проверьте баланс проекта.',
+            403: 'Проверьте права ключа на доступ к модели.',
+            404: 'Модель недоступна. Проверьте CLOUD_RU_MODEL.',
+            429: 'Достигнут лимит запросов. Повторите попытку позже.',
+        }
+        exc.close()
+        detail = errors.get(exc.code, 'Повторите попытку позже.')
+        raise ClientError(502, f'Cloud.ru ({exc.code}). {detail}') from None
+    except (OSError, HTTPException):
+        raise ClientError(502, 'Нет ответа от Cloud.ru. Проверьте подключение к интернету.') from None
+    except (ValueError, KeyError, TypeError, IndexError):
+        raise ClientError(502, 'Cloud.ru не вернул текст ответа. Проверьте модель.') from None
+
+
+def process_turn(db, data, key, model):
+    if not isinstance(data, dict):
+        raise ValueError
+    chat = data.get('id')
+    if chat is None:
+        chat = uuid4().hex
+    elif not isinstance(chat, str) or not db.execute(
+        'SELECT 1 FROM turns WHERE chat=?', (chat,)
+    ).fetchone():
+        raise ClientError(409, 'Диалог не найден. Обновите страницу.')
+    question, scope = data.get('question'), data.get('scope')
+    if not isinstance(question, str) or not question.strip() or len(question) > 4500:
+        raise ValueError
+    if scope is not None and (type(scope) is not int or not 0 <= scope < 16):
+        raise ValueError
+    cloud = data.get('cloud') is True
+    if cloud:
+        if not key:
+            raise ClientError(409, 'Cloud.ru отключён. Обновите страницу.')
+        context = data.get('context')
+        if not isinstance(context, str) or len(context) > 12000:
+            raise ValueError
+        answer = completion(key, model, prompt(db, chat, context, question))
+        links = []
+    else:
+        answer, links = data.get('answer'), data.get('links')
+        if not isinstance(answer, str) or not 0 < len(answer) <= 10000:
+            raise ValueError
+        if not isinstance(links, list) or not all(type(i) is int and 0 <= i < 16 for i in links):
+            raise ValueError
+    with db:
+        db.execute(
+            'INSERT INTO turns (chat, scope, question, answer, links, cloud) VALUES(?,?,?,?,?,?)',
+            (chat, scope, question, answer, json.dumps(links), cloud),
+        )
+    return {'id': chat, 'answer': answer, 'links': links}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send_body(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+        self.send_header('Content-Security-Policy',
+                         "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def json(self, status, value):
+        self.send_body(status, 'application/json', json.dumps(value, ensure_ascii=False).encode())
+
+    def dispatch(self):
+        host = self.headers.get('Host')
+        port = self.server.server_port
+        if host not in (f'127.0.0.1:{port}', f'localhost:{port}'):
+            raise ClientError(403, 'Только локальный доступ.')
+        path = self.path.partition('?')[0]
+        if self.command == 'GET':
+            asset = path[1:] or 'index.html'
+            if asset in ASSETS:
+                content = (PUBLIC / asset).read_bytes()
+                if asset == 'index.html':
+                    content = content.replace(b'<body>', b'<body data-server="local">')
+                return self.send_body(200, ASSETS[asset], content)
+            if path == '/api/state':
+                with closing(sqlite3.connect(self.server.database)) as db:
+                    return self.json(200, {
+                        'model': self.server.model if self.server.key else None,
+                        'chats': history(db),
+                    })
+        if self.command == 'POST' and path == '/api/turn':
+            if (self.headers.get('Origin') != 'http://' + host or
+                    self.headers.get_content_type() != 'application/json'):
+                raise ClientError(403, 'Запрос отклонён.')
+            length = int(self.headers.get('Content-Length', 0))
+            if not 0 < length <= 100000:
+                raise ClientError(413, 'Слишком большой запрос.')
+            data = json.loads(self.rfile.read(length))
+            with closing(sqlite3.connect(self.server.database)) as db:
+                turn = process_turn(db, data, self.server.key, self.server.model)
+            return self.json(200, turn)
+        raise ClientError(404, 'Страница не найдена.')
+
+    def handle_request(self):
+        try:
+            self.dispatch()
+        except ClientError as error:
+            self.json(error.status, {'error': str(error)})
+        except (ValueError, RecursionError):
+            self.json(400, {'error': 'Неверный формат сообщения.'})
+        except sqlite3.Error:
+            self.json(500, {'error': 'Ошибка SQLite. Проверьте доступ к базе данных.'})
+
+    do_GET = do_POST = handle_request
+
+
+def create_server(port, database, key='', model=DEFAULT_MODEL):
+    initialize(database)
+    server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    server.database = database
+    server.key = key
+    server.model = model
+    return server
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Tenmireika')
+    parser.add_argument('--port', type=int, default=3000)
+    parser.add_argument('--prompt', action='store_true')
+    parser.add_argument('--open', action='store_true')
+    args = parser.parse_args()
+    key = os.environ.pop('CLOUD_RU_API_KEY', '').strip()
+    model = os.getenv('CLOUD_RU_MODEL', '').strip() or DEFAULT_MODEL
+    if args.prompt and not key:
+        print(f'Cloud.ru Foundation Models — {model}. Запросы могут быть платными.')
+        key = getpass.getpass('API-ключ Cloud.ru (Enter для работы без ИИ): ').strip()
+    if key and (not key.isascii() or not key.isprintable() or ' ' in key):
+        sys.exit('Проверьте API-ключ. Введите его без пробелов и без префикса Bearer.')
+    try:
+        with create_server(args.port, DATABASE, key, model) as server:
+            url = f'http://127.0.0.1:{server.server_port}/'
+            print('Cloud.ru — ' + model if key else 'Локальный режим')
+            print(f'{url}  Для остановки нажмите Ctrl+C.')
+            if args.open:
+                webbrowser.open(url)
+            server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    except (OSError, sqlite3.Error) as error:
+        sys.exit(f'Не удалось запустить Tenmireika. Проверьте порт и доступ к папке data. {error}')
+
+
+if __name__ == '__main__':
+    main()
