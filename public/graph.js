@@ -7,7 +7,6 @@ const topicStep = step * .13;
 const iconStep = step * .14;
 const polar = (a, r) => [Math.sin(a) * r, -Math.cos(a) * r];
 let width, height, radius, scale = 1, offsetX = 0, offsetY = 0;
-let groupId = null;
 let selected = null, hovered = null, targets = [], frame;
 
 function circle(x, y, r, color, line = 0) {
@@ -65,9 +64,9 @@ function glyph(x, y, size, color, type) {
   ctx.translate(x, y);
   ctx.scale(size / 10, size / 10);
   circle(0, 0, 9.2, '#091520');
-  circle(0, 0, 9.2, color+'80', .85);
+  circle(0, 0, 9.2, color+'80', Math.min(.85, 13/size));
   ctx.strokeStyle = color+'bf';
-  ctx.lineWidth = 1.05;
+  ctx.lineWidth = Math.min(1.05, 19/size);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   const paths = [
@@ -170,67 +169,177 @@ function core() {
   ctx.fillText('TENMIREIKA',0,r*.5);
 }
 
-function groupMapActive() {
-  return selected === vkSection && vk.groups?.length > 0;
+let overviewActive = true;
+for (const button of [$('overview'), $('rings')]) {
+  button.onclick = () => {
+    overviewActive = button === $('overview');
+    $('overview').setAttribute('aria-pressed', String(overviewActive));
+    $('rings').setAttribute('aria-pressed', String(!overviewActive));
+    $('nucleus').hidden = !overviewActive;
+    home();
+  };
 }
 
-function groupRings(count) {
-  // Distribute circles by circumference, then bound their size by both gaps.
-  const distances = count <= 12 ? [.62] : count <= 32 ? [.42,.78] :
-    count <= 62 ? [.36,.595,.83] : [.32,.495,.67,.845];
-  let remaining = count;
-  return distances.map((distance,i) => {
-    const total = distances.slice(i).reduce((a,b) => a+b,0);
-    const n = Math.round(remaining*distance/total);
-    remaining -= n;
-    return {distance, n};
-  });
+// A small separate canvas keeps the map and its hit targets still while the core rotates.
+const nucleus = $('nucleus');
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+let animation, lastTick = 0;
+seed = 759;
+const particles = Array.from({length: 730}, () => {
+  const z = random()*2-1;
+  const r = Math.cbrt(random());
+  return {angle: random()*tau, y:z*r, orbit:Math.sqrt(1-z*z)*r, light:random()};
+});
+function animateCore(time) {
+  animation = null;
+  if (!overviewActive || !nucleus.clientWidth || document.hidden) return;
+  if (!motion.matches) animation = requestAnimationFrame(animateCore);
+  if (time && time-lastTick < 40) return;
+  lastTick = time || 0;
+  const c = nucleus.getContext('2d');
+  const size = nucleus.width/2;
+  c.clearRect(0,0,size*2,size*2);
+  const phase = motion.matches ? 0 : lastTick*.00019;
+  for (const p of particles) {
+    const x = Math.sin(p.angle+phase)*p.orbit, z = Math.cos(p.angle+phase)*p.orbit;
+    const y = p.y*.94 + z*.32;
+    const light = (z+1)*.5;
+    c.globalAlpha = .15+light*.57+p.light*.25;
+    c.fillStyle = p.light > .65 ? '#dcfff9' : '#3ce5c7';
+    c.beginPath();
+    c.arc(size*(1+x*.94),size*(1+y*.94),size*(.009+.016*light+.008*p.light),0,tau);
+    c.fill();
+  }
 }
-function drawGroups() {
-  const count = vk.groups.length;
-  const rings = groupRings(count);
-  const gap = rings.length === 1 ? .42 : rings[1].distance-rings[0].distance;
-  const chord = Math.min(...rings.map(({distance,n}) =>
-    n === 1 ? 1 : 2*distance*Math.sin(Math.PI/n)));
-  const size = radius*Math.min(.125,.424*gap,.424*chord);
-  const r = radius * .18;
-  glow(0,0,r*1.6,'#277fff','38');
-  circle(0,0,r,'#0e253b');
-  circle(0,0,r,'#70aaff',1.5);
-  ctx.textAlign = 'center';
+function refreshCore() {
+  cancelAnimationFrame(animation);
+  animateCore();
+}
+motion.addEventListener('change', refreshCore);
+document.addEventListener('visibilitychange', refreshCore);
+
+const shortcuts = [
+  ['Команда',5], ['Цвет',2], ['API',6], ['Агенты',1], ['Метрики',3], ['Облако',5],
+  ['Бренд',4], ['Бюджет',3], ['Рынок',4], ['Наброски',0], ['Цитаты',7], ['Курсы',0],
+  ['Архив',5], ['Музыка',2], ['Карты',4], ['Цели',7], ['Стиль общения',1], ['Интересы',3]
+];
+function overviewLinks(section) {
+  const a = step*section.index, node = polar(a,radius*.45);
+  line(0,0,...node,'#7cbbbe72',.85);
+  for (let j = 0; j < section.topics.length; j++) {
+    const angle = a + (j-2.5)*.045;
+    const length = (.54 + random()*.24)*radius;
+    const tip = polar(angle,length);
+    const origin = j%3 === 0 ? node : polar(angle,.09*radius);
+    line(...origin,...tip,'#80a1b137');
+    circle(...tip,radius*.005,'#a4b9c68a');
+    const t = .14+random()*.78;
+    const x = origin[0]+(tip[0]-origin[0])*t, y = origin[1]+(tip[1]-origin[1])*t;
+    glow(x,y,radius*.025,'#2bf6ca','68');
+    circle(x,y,radius*.0046,'#68f3d9ba');
+    targets.push({x:tip[0],y:tip[1],r:radius*.016,section,topic:section.topics[j]});
+  }
+}
+function overviewNode(section) {
+  const {name,index,color} = section;
+  const active = section === (hovered || selected);
+  const a = step*index;
+  const [x,y] = polar(a,radius*.45);
+  const [u,v] = polar(a,radius*.90);
+  const dot = radius*.03;
+  const [topic,type] = shortcuts[index];
+  const size = radius*.085;
+  glyph(u,v,size,active ? color : '#829eb5',type);
+  targets.push({x:u,y:v,r:size,section,topic});
+  if (radius >= 245) {
+    const caption = topic === 'Стиль общения' ? 'Стиль' : topic;
+    ctx.font = Math.min(12,radius*.031)+'px monospace';
+    ctx.textAlign = 'center';
+    const w = ctx.measureText(caption).width + 10, h = radius*.052;
+    ctx.fillStyle = '#0c1c29';
+    ctx.strokeStyle = '#294050';
+    ctx.lineWidth = .8;
+    ctx.beginPath();
+    ctx.roundRect(u-w/2,v+size*.7,w,h,4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = active ? color : '#a1b9cc';
+    ctx.fillText(caption,u,v+size*.7+h/2);
+    targets.push({x:u,y:v+size*.7+h/2,rx:w/2,ry:h/2,section,topic});
+  }
+  glow(x,y,dot*3.4,color,active ? '72' : '32');
+  circle(x,y,dot*1.35,'#081622');
+  circle(x,y,dot*1.35,color+'9c',.85);
+  circle(x,y,dot,color);
+  targets.push({x,y,r:Math.max(dot*1.85,11),section});
+
+  const vertical = Math.abs(Math.sin(a)) < .1;
+  const tx = x + (vertical ? 0 : Math.sign(x)*dot*1.95);
+  const ty = y + (vertical ? Math.sign(y)*dot*2.35 : y*.085);
+  ctx.font = radius < 245 ? '10px Arial' : Math.min(15,radius*.039)+'px monospace';
+  ctx.textAlign = vertical ? 'center' : x>0 ? 'left' : 'right';
+  const w = Math.min(ctx.measureText(name).width, radius*.264);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#06111aee';
+  ctx.strokeText(name,tx,ty,w);
+  ctx.fillStyle = active ? '#fff' : '#c6d6e2';
+  ctx.fillText(name,tx,ty,w);
+  targets.push({x:tx+(vertical ? 0 : Math.sign(x)*w/2),y:ty,rx:w/2+2,ry:9,section});
+}
+function drawOverview() {
+  const diameter = radius*.32*scale;
+  nucleus.style.width = diameter+'px';
+  nucleus.style.transform = 'translate(-50%, -50%) translate('+offsetX+'px,'+offsetY+'px)';
+  const pixels = Math.round(diameter*Math.min(2,devicePixelRatio));
+  if (nucleus.width !== pixels || !animation) {
+    nucleus.width = nucleus.height = pixels;
+    refreshCore();
+  }
+  glow(0,0,radius*.36,'#16e6c6','1e');
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#b7d8ff';
-  ctx.font = 'bold '+r*.46+'px Arial';
-  ctx.fillText('ВК',0,-r*.15);
-  ctx.font = r*.22+'px Arial';
-  ctx.fillText(count+' / 100',0,r*.38);
-  let index = 0;
-  for (const [ring, layout] of rings.entries()) {
-    const distance = radius*layout.distance;
-    const n = layout.n;
-    circle(0,0,distance,'#38618a88',.8);
-    for (let j = 0; j < n; j++) {
-      const group = vk.groups[index];
-      const angle = tau*(j + (ring%2 ? .5 : 0))/n;
-      const [x,y] = polar(angle,distance);
-      const current = group.id === groupId;
-      const color = current ? '#62f3d0' : '#81baff';
-      line(...polar(angle,r),x,y,color+'27');
-      glow(x,y,size*1.7,color,current?'59':'22');
-      circle(x,y,size,current?'#113a3d':'#0e2035');
-      circle(x,y,size,color,current?2:1);
-      ctx.fillStyle = color;
-      ctx.font = 'bold '+Math.max(7,Math.min(19,size*.77))+'px Arial';
-      ctx.fillText(String(index+1),x,y,size*1.7);
-      if (count<=12) {
-        ctx.font = Math.max(9,Math.min(14,radius*.037))+'px Arial';
-        ctx.fillStyle = '#e2efff';
-        ctx.fillText(group.name.length>15 ? group.name.slice(0,14)+'…' : group.name,x,y+size+11,radius*.41);
-      }
-      targets.push({x,y,r:size*1.12,group,section:vkSection});
-      index++;
+  const focus = hovered || selected;
+  for (const section of sections) {
+    ctx.globalAlpha = focus && section !== focus ? .39 : 1;
+    overviewLinks(section);
+  }
+  ctx.globalAlpha = 1;
+  if (focus) {
+    for (const i of focus.related) {
+      line(...polar(step*focus.index,radius*.45),...polar(step*i,radius*.45),focus.color+'b0',1.25);
     }
   }
+  for (const section of sections) {
+    ctx.globalAlpha = focus && section !== focus && !focus.related.includes(section.index) ? .52 : 1;
+    overviewNode(section);
+  }
+  // Match labels before any branch tips underneath.
+  targets.reverse();
+}
+
+function drawRings() {
+  background();
+  sections.forEach(s => {
+    ctx.globalAlpha = selected && selected !== s ? .38 : .92;
+    outerGroup(s,s.index*step);
+  });
+  const focus = hovered || selected;
+  if (focus) {
+    ctx.globalAlpha = 1;
+    for (const other of focus.related) {
+      ctx.beginPath();
+      ctx.moveTo(...polar(focus.index*step,.32*radius));
+      ctx.quadraticCurveTo(0,0,...polar(other*step,.32*radius));
+      ctx.strokeStyle = focus.color+'99';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+  sections.forEach(s => {
+    ctx.globalAlpha = focus && focus !== s && !focus.related.includes(s.index) ? .46 : 1;
+    sector(s);
+  });
+  ctx.globalAlpha = 1;
+  core();
 }
 
 function draw() {
@@ -242,33 +351,8 @@ function draw() {
   ctx.save();
   ctx.translate(width/2 + offsetX,height/2 + offsetY);
   ctx.scale(scale,scale);
-  background();
-  if (groupMapActive()) {
-    drawGroups();
-  } else {
-    sections.forEach(s => {
-      ctx.globalAlpha = selected && selected !== s ? .38 : .92;
-      outerGroup(s,s.index*step);
-    });
-    const focus = hovered || selected;
-    if (focus) {
-      ctx.globalAlpha = 1;
-      for (const other of focus.related) {
-        ctx.beginPath();
-        ctx.moveTo(...polar(focus.index*step,.32*radius));
-        ctx.quadraticCurveTo(0,0,...polar(other*step,.32*radius));
-        ctx.strokeStyle = focus.color+'99';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-      }
-    }
-    sections.forEach(s => {
-      ctx.globalAlpha = focus && focus !== s && !focus.related.includes(s.index) ? .46 : 1;
-      sector(s);
-    });
-    ctx.globalAlpha = 1;
-    core();
-  }
+  if (overviewActive) drawOverview();
+  else drawRings();
   ctx.restore();
   $('percent').textContent = Math.round(scale*100)+'%';
 }
@@ -295,7 +379,7 @@ function hit(x,y) {
   const match = targets.find(t => t.r ? Math.hypot(t.x-X,t.y-Y) < t.r :
     Math.abs(t.x-X)<t.rx && Math.abs(t.y-Y)<t.ry);
   if (match) return match;
-  if (groupMapActive()) return;
+  if (overviewActive) return;
   const angle = (Math.atan2(X,-Y)+tau)/step;
   if (r>.3 && r<.62 && Math.abs(angle-Math.round(angle))<.43) {
     const section = sections[Math.round(angle)%sections.length];
@@ -306,8 +390,7 @@ function hit(x,y) {
 function choose(section) {
   selected = section;
   $('selection').hidden = !section;
-  $('total').textContent = groupMapActive() ? 'Группы ВК' : sections.reduce((n,s)=>n+s.topics.length,0)+' тем';
-  $('count').textContent = groupMapActive() ? vk.groups.length+' / 100' : sections.length+' разделов';
+  $('view').classList.toggle('selected', !!section);
   $('configureSection').lastChild.textContent = section === vkSection ? 'Группы' : 'Настроить';
   $('configureSection').hidden = section !== personalitySection && section !== vkSection;
   $('discuss').innerHTML = icon('chat');
@@ -385,23 +468,14 @@ canvas.onpointermove = e => {
   canvas.style.cursor = 'pointer';
   const tip = $('tooltip');
   tip.hidden = false;
-  tip.textContent = match.group ? match.group.name + ' · ' + vkNumber(match.group.members) : match.core ? 'Вся карта' : match.section.name+' · '+(match.topic || '6 тем');
+  tip.textContent = match.core ? 'Вся карта' : match.section.name+' · '+(match.topic || '6 тем');
   tip.style.left = Math.max(4, Math.min(width-tip.offsetWidth-8,x+14))+'px';
   tip.style.top = (y < 58 ? y+16 : y-tip.offsetHeight-12)+'px';
 };
 canvas.onpointerleave = clearHover;
 canvas.onpointerup = e => {
   if (!drag || !e.isPrimary) return;
-  if (!drag.moved) {
-    const match = hit(e.offsetX,e.offsetY);
-    if (match?.group) {
-      groupId = match.group.id;
-      if (!busy) openSettings('vk');
-      render();
-    } else if (!groupMapActive() || match?.core) {
-      choose(match?.section || null);
-    }
-  }
+  if (!drag.moved) choose(hit(e.offsetX,e.offsetY)?.section || null);
   drag = null;
   clearHover();
 };

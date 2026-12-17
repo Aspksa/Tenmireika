@@ -39,10 +39,10 @@ async function loadModels() {
 const tabs = document.querySelectorAll('#prefTabs button');
 let catalogStarted = false;
 
-function showPanel(panel) {
+function showPanel(panel, adding = false) {
   if (saving) return;
   prefs.classList.toggle('vk-wide', panel === 'vk' && serverMode);
-  if (panel === 'vk' && serverMode) renderVk();
+  if (panel === 'vk' && serverMode) renderVk(adding);
   for (const tab of tabs) {
     const active = tab.dataset.panel === panel;
     tab.setAttribute('aria-pressed', String(active));
@@ -55,7 +55,7 @@ function showPanel(panel) {
   }
 }
 
-function openSettings(panel = 'cloud') {
+function openSettings(panel = 'cloud', adding = false) {
   if (serverMode && !preferences) return;
   catalogStarted = false;
   $('vkSearch').value = '';
@@ -84,10 +84,10 @@ function openSettings(panel = 'cloud') {
     manual.required = false;
     manual.value = '';
   }
-  showPanel(panel);
+  showPanel(panel, adding);
   prefs.showModal();
   if (panel === 'cloud' && serverMode && !preferences.hasKey) keyInput.focus();
-  if (panel === 'vk' && serverMode && !vk.group) $('vkKey').focus();
+  if (panel === 'vk' && serverMode && !currentGroup()) $('vkKey').focus();
   if (panel === 'persona') $('aiName').focus();
 }
 

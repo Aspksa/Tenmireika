@@ -37,7 +37,7 @@ let chats = [], current, attachment;
 const serverMode = document.body.dataset.server === 'local';
 let cloudModel, preferences, busy = false;
 let persona = Object.fromEntries(new FormData($('personaForm')));
-let vk = {};
+let vk = {groups:[], limit:100};
 const personaKey = 'tenmireika.persona.v1';
 
 function notice(text) {
@@ -79,15 +79,16 @@ async function initializeChat() {
       chats = state.chats;
       persona = state.persona;
       vk = state.vk;
-      $('vkOrbit').hidden = !vk.groups.length;
-      render();
+      renderGroups();
       applySettings(state);
     } catch (error) {
       notice(error.message + ' Обновите страницу.');
+      $('groupHint').textContent = error.message;
       return;
     }
     setBusy(false);
   } else {
+    renderGroups();
     try {
       persona = JSON.parse(localStorage.getItem(personaKey)) || persona;
       chats = JSON.parse(localStorage.getItem(storageKey) || '[]');
@@ -107,13 +108,20 @@ function save() {
     $('history').title = 'История доступна только до перезагрузки страницы';
   }
 }
-function showChat() {
+function showSidebar(chat) {
   if (main.classList.contains('wide')) expand();
   if (mobile.matches) main.classList.add('talking');
+  $('chat').hidden = $('chatTools').hidden = !chat;
+  $('groupCapacity').hidden = $('communities').hidden = chat;
+  $('groupTab').setAttribute('aria-pressed',String(!chat));
+  $('chatTab').setAttribute('aria-pressed',String(chat));
+}
+function showChat() {
+  showSidebar(true);
   $('feed').scrollTop = $('feed').scrollHeight;
   if (!mobile.matches) query.focus();
 }
-$('showChat').onclick = showChat;
+$('showChat').onclick = $('chatTab').onclick = showChat;
 $('back').onclick = () => main.classList.remove('talking');
 $('discuss').onclick = () => {
   showChat();
@@ -397,4 +405,3 @@ $('file').onchange = async () => {
     setBusy(false);
   }
 };
-initializeChat();

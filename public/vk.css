@@ -85,3 +85,38 @@
 @media(max-width:780px) {
   .vk-wide .dialog-head { top: -14px }
 }
+
+/* The community grid stays separate from the knowledge map. */
+#communities { display: flex; flex: 1; min-height: 0; flex-direction: column; padding: 20px 20px max(20px,env(safe-area-inset-bottom)); gap: 16px }
+#groupFilter { display: flex; align-items: center; padding: 0 12px; gap: 10px; background: #06101a; border: 1px solid #223443; border-radius: 9px; color: #899db2 }
+#groupFilter:focus-within { border-color: var(--mint) }
+#groupFilter svg { width: 17px }
+#groupQuery { height: 39px; width: 100%; font-size: 14px; color: white; outline: none }
+#groupScroll { min-height: 0; flex: 1; overflow-y: auto; scrollbar-color: #284154 transparent; scrollbar-width: thin; margin: 0 -7px; padding: 0 7px }
+.group-heading h2 { display: flex; align-items: center; gap: 10px; text-transform: uppercase; letter-spacing: 1.8px; font-size: 12px; color: #d7e3ed }
+.group-heading i { width: 8px; height: 8px; border-radius: 50%; background: #43debf; box-shadow: 0 0 0 3px #254342 }
+#manageGroups svg { width: 17px }
+#groupGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(6px,.65vw,11px); padding: 12px 2px 6px }
+#groupGrid > * { width: 100%; aspect-ratio: 1; min-width: 0; height: auto; border: 1px solid #1e3240; border-radius: 50%; background: #0c1925 }
+#groupGrid > span { display: grid; place-items: center }
+#groupGrid > span::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: #263d4d }
+#groupGrid button { scroll-margin-top: 42px; color: #9af4e1; border-color: #348e86; background: #0e242d; font: bold 12px monospace; position: relative; text-transform: uppercase }
+#groupGrid button::after { content: ''; position: absolute; width: 5px; height: 5px; border-radius: 50%; right: 3%; bottom: 3%; background: var(--mint); border: 2px solid #0a1520 }
+#groupGrid button:hover, #groupGrid button[aria-current=true] { border-color: var(--mint); background: #18433f; box-shadow: 0 0 10px #50efbe28 }
+#groupHint { position: sticky; top: 0; z-index: 1; background: #0a1520; color: #96b1c6; font: 12px/1.5 monospace; padding: 7px 0 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#groupRows button { height: 54px; width: 100%; border-bottom: 1px solid #1d2b37; justify-content: space-between; text-align: left; padding: 0 6px; border-radius: 0; font-size: 14px; color: #dce5ef }
+#groupRows button > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#groupRows small { display: block; font: 11px monospace; color: #8498ab; margin-top: 4px }
+#groupRows button > span:last-child { white-space: nowrap; color: var(--mint); font: 13px monospace }
+#groupRows button[aria-current=true] { background: #143036 }
+#groupRows p { text-align: center; margin: 16px 0 }
+#groupEmpty { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 24px }
+#groupEmpty h3 { font-size: 18px; letter-spacing: -.3px }
+#groupEmpty p { font-size: 14px; color: #98acbf; margin-top: 10px; line-height: 1.6 }
+#addGroup { min-height: 42px; border-radius: 9px; background: var(--mint); color: #052922; font-size: 14px; font-weight: bold }
+#addGroup:hover { background: #96fce5 }
+#addGroup svg { width: 17px }
+@media(max-width:780px) {
+  #communities { max-width: 500px; width: 100%; align-self: center }
+}
+#groupRows .vk-line { padding: 14px 6px 6px; font-size: 12px; color: var(--secondary) }

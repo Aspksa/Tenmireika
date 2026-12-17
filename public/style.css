@@ -23,17 +23,57 @@ button {
 button:hover { background: #ffffff0b; color: white }
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 2px }
 svg { display: block; width: 20px; height: 20px; flex: none }
-main { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 1fr clamp(390px, 33vw, 570px); overflow: hidden }
-.atlas, .chat { min-width: 0; min-height: 0; display: flex; flex-direction: column }
-.chat { border-left: 1px solid var(--line); background: var(--panel) }
+main { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 1fr clamp(366px, 29vw, 490px); overflow: hidden }
+.atlas, .sidebar, .chat { min-width: 0; min-height: 0; display: flex; flex-direction: column }
+.sidebar { border-left: 1px solid var(--line); background: #0a1520 }
+.chat { flex: 1 }
 header { height: 70px; flex: none; padding: 0 calc(var(--pad) - 7px) 0 var(--pad); border-bottom: 1px solid var(--line); gap: 9px }
+.atlas { position: relative }
 .atlas header { background: #090f18 }
 h1 { font-size: 21px; letter-spacing: -.7px; font-weight: 600 }
 h2 { font-size: 18px; letter-spacing: -.4px }
 .divider { width: 1px; height: 21px; background: #283140; margin: 0 10px }
 .map-title { color: #a4afbf; font-size: 14px }
 .space { flex: 1 }
-.chat-icon { color: var(--mint); margin-right: 2px }
+#chatTools { display: flex; align-items: center }
+.sidebar header { gap: 4px; padding: 0 15px }
+#groupCapacity { color: #97acbf; font: 12px monospace; letter-spacing: 1px }
+#groupTab, #chatTab { height: 100%; gap: 7px; padding: 0 10px; font-size: 14px; border-bottom: 2px solid transparent; border-radius: 0 }
+.sidebar header svg { width: 17px }
+.sidebar header [aria-pressed=true] { border-color: var(--mint) !important; color: var(--mint) }
+#nucleus { position: absolute; top: 50%; left: 50%; pointer-events: none }
+#layouts { display: flex; margin-right: 12px; border-radius: 9px; border: 1px solid var(--line); padding: 3px; background: #08131d }
+#layouts button { font-size: 13px; padding: 0 12px; height: 30px; border-radius: 6px; gap: 6px }
+#layouts button[aria-pressed=true] { color: var(--mint); background: #123036 }
+#layouts svg { width: 15px }
+@media(max-width:1190px) {
+  .map-title, .divider { display: none }
+}
+@media(min-width:781px) and (max-width:925px) {
+  .atlas header { gap: 3px; padding: 0 8px }
+  .atlas h1 { font-size: 17px }
+  #layouts { margin-right: 0 }
+  #layouts button { padding: 0 7px }
+  #layouts svg { display: none }
+}
+@media(max-width: 1100px) {
+  .sidebar header { padding: 0 8px; gap: 1px }
+  #groupTab, #chatTab { padding: 0 7px }
+}
+@media(max-width:780px) {
+  #layouts { position: absolute; top: 114px; left: 50%; transform: translateX(-50%); margin: 0; z-index: 1 }
+  #chatTab svg, #groupTab svg { display: none }
+}
+@media(max-width:380px) {
+  #groupTab, #chatTab { padding: 0 4px; font-size: 13px }
+  .sidebar header button { min-width: 30px }
+}
+@media(max-height:540px) {
+  #layouts { left: 6px; transform: none; top: 66px }
+  #layouts button { padding: 0 6px }
+  #layouts svg, main .status { display: none }
+  #selection { top: auto; bottom: 8px; left: 6px; transform: none }
+}
 #view { flex: 1; position: relative; overflow: hidden; background: radial-gradient(ellipse at center, #0a1925 0%, #06111b 45%, #050b13 85%) }
 #graph { width: 100%; height: 100%; position: absolute; touch-action: none; cursor: grab; outline-offset: -2px }
 .status, .zoom { position: absolute; bottom: 23px; gap: 10px; height: 38px }
@@ -98,7 +138,7 @@ dialog::backdrop { background: #020711aa; backdrop-filter: blur(5px) }
 #results button { padding: 8px 10px; width: 100%; height: auto; min-height: 41px; color: #cdd9e9; justify-content: start; text-align: left; overflow-wrap: anywhere }
 #results p { color: var(--secondary); margin: 15px 0 }
 .node-color { flex: none }
-.mobile, .wide .chat { display: none }
+.mobile, .wide .sidebar { display: none }
 .wide { grid-template-columns: 1fr }
 @media(max-height: 730px) {
   header { height: 58px }
@@ -110,18 +150,26 @@ dialog::backdrop { background: #020711aa; backdrop-filter: blur(5px) }
 @media(max-width: 1020px) {
   main { grid-template-columns: 1fr 354px }
   #suggestions button { font-size: 13px; padding: 10px; gap: 9px }
-  .map-title, .divider { display: none }
 }
 @media(max-width: 780px) {
   main { display: flex }
   .mobile { display: flex; color: var(--mint) }
-  .atlas, .chat { width: 100%; border: 0 }
-  main:not(.talking) .chat, .talking .atlas, #expand, .chat-icon, #tooltip { display: none }
+  .atlas, .sidebar { width: 100%; border: 0 }
+  main:not(.talking) .sidebar, .talking .atlas, #expand, #tooltip { display: none }
   header { height: 60px; padding: 0 15px; gap: 6px }
   #showChat { padding: 0 8px }
   h1 { font-size: 19px }
   .status { top: 14px; left: 18px; font-size: 12px }
   #selection { top: auto; bottom: 80px }
+  @media(max-height: 690px) {
+    #layouts { top: 67px }
+    .status { display: none }
+    #selection { bottom: 62px }
+  }
+  @media(max-height: 540px) {
+    #selection { bottom: 8px }
+    .selected .zoom { display: none }
+  }
   .zoom { right: 16px; bottom: 18px }
 }
 #mode { font-size: 12px; color: var(--mint); background: #64eecd10; border-radius: 12px; padding: 4px 9px }

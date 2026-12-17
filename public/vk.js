@@ -1,5 +1,5 @@
 // The catalogue contains only display metadata. Credentials stay on the local server.
-let vkReport, reportRequest = 0, bulkRunning = false, stopBulk = false;
+let groupId = null, vkReport, reportRequest = 0, bulkRunning = false, stopBulk = false;
 const vkNumber = value => value == null ? '—' : value.toLocaleString('ru-RU', {maximumFractionDigits: 1});
 const vkDate = day => day.split('-').reverse().join('.');
 const currentGroup = () => vk.groups.find(group => group.id === groupId);
@@ -55,7 +55,7 @@ function editToken(editing) {
 function renderVk(adding = false) {
   if (!adding && !currentGroup()) groupId = vk.groups[0]?.id ?? null;
   const group = currentGroup();
-  $('vkOrbit').hidden = $('vkShow').hidden = !vk.groups.length;
+  $('vkShow').hidden = !vk.groups.length;
   $('vkName').textContent = group?.name || 'Добавить сообщество';
   $('vkStatus').textContent = group ? 'ID ' + group.id + (group.observed ? ' · Замер ' + vkDate(group.observed) : '') : 'Не подключено';
   $('memberCount').textContent = vkNumber(group?.members);
@@ -78,7 +78,6 @@ function renderVk(adding = false) {
     });
   }
   prefs.scrollTop = 0;
-  render();
 }
 
 async function readReport(id) {
@@ -116,7 +115,7 @@ async function vkAction(action) {
     } else {
       vk = result;
       groupId = result.group?.id ?? null;
-      if (selected === vkSection) choose(vkSection);
+      $('groupQuery').value = '';
       $('vkSearch').value = '';
       renderVk();
     }
@@ -335,7 +334,7 @@ async function collectGroups(dueOnly) {
         readReport(id);
       }
       vkList();
-      render();
+      renderGroups();
     } catch {
       failed.push(group.name);
     }
@@ -391,12 +390,73 @@ $('vkSample').onclick = () => vkAction('audience');
 $('vkDisconnect').onclick = () => {
   if (confirm('Удалить подключение «'+currentGroup().name+'» и историю аналитики этой группы?')) vkAction('disconnect');
 };
-prefs.addEventListener('close', () => { $('vkStatsKey').value = ''; });
 function showGroups() {
-  if (prefs.open) prefs.close();
-  main.classList.remove('talking');
-  if (!currentGroup()) groupId = vk.groups[0]?.id;
-  choose(vkSection);
-  home();
+  if (prefs.open) {
+    $('groupQuery').value = '';
+    prefs.close();
+  }
+  showSidebar(false);
 }
-$('vkOrbit').onclick = $('vkShow').onclick = showGroups;
+$('vkOrbit').onclick = $('vkShow').onclick = $('groupTab').onclick = showGroups;
+$('manageGroups').onclick = () => openSettings('vk');
+$('addGroup').onclick = () => {
+  groupId = null;
+  openSettings('vk', true);
+};
+$('groupQuery').oninput = renderGroups;
+
+function renderGroups() {
+  const count = vk.groups.length;
+  const filter = normalize($('groupQuery').value.trim());
+  const grid = $('groupGrid'), rows = $('groupRows');
+  const matches = vk.groups.filter(g => normalize(g.name+' '+g.id).includes(filter));
+  const summary = filter ? 'Найдено групп — '+matches.length :
+    count ? 'Выберите группу для просмотра аналитики' : 'До 100 сообществ';
+  $('groupCapacity').textContent = count+' / '+vk.limit;
+  $('groupFilter').hidden = !count;
+  $('addGroup').hidden = count >= vk.limit;
+  $('groupEmpty').hidden = !!count;
+  $('groupHint').textContent = summary;
+  grid.replaceChildren();
+  rows.replaceChildren();
+  if (matches.length) {
+    const heading = element('div',null,'vk-line');
+    heading.append(element('span','Группа'),element('span','Участники'));
+    rows.append(heading);
+  }
+  for (const group of matches) {
+    const title = group.name+' · ID '+group.id+' · Участники '+vkNumber(group.members);
+    const initials = group.name.split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase();
+    const dot = element('button', group.name.match(/\b\d{1,3}$/)?.[0] || initials || 'ВК');
+    dot.onfocus = dot.onpointerenter = () => $('groupHint').textContent = title;
+    dot.onblur = dot.onpointerleave = () => $('groupHint').textContent = summary;
+    const row = element('button');
+    const label = element('span',group.name);
+    label.append(element('small','ID '+group.id));
+    row.append(label,element('span',vkNumber(group.members)));
+    for (const button of [dot,row]) {
+      button.title = title;
+      button.setAttribute('aria-label',title);
+      button.setAttribute('aria-current',String(group.id === groupId));
+      button.onclick = () => {
+        groupId = group.id;
+        openSettings('vk');
+      };
+    }
+    grid.append(dot);
+    rows.append(row);
+  }
+  if (!filter) {
+    const slots = Math.min(vk.limit,Math.max(28,Math.ceil(count/7)*7));
+    for (let i=count; i<slots; i++) grid.append(element('span'));
+  }
+  if (filter && !matches.length) rows.append(element('p','Группы не найдены'));
+}
+
+prefs.addEventListener('close', () => {
+  renderGroups();
+  if (!$('communities').hidden) {
+    $('groupGrid').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+  }
+});
+initializeChat();

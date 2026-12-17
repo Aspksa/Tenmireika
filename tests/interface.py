@@ -36,6 +36,7 @@ def check_cloud(page):
         assert page.request.get(url + '/server.py').status == 404
         assert page.request.post(url + '/api/turn', data={},
                                  headers={'Origin': 'https://example.org'}).status == 403
+        page.click('#chatTab')
         page.click('#scope')
         page.get_by_text('Дизайн', exact=True).click()
         page.fill('#query', 'Проверка')
@@ -43,6 +44,7 @@ def check_cloud(page):
         expect(page.locator('#messages')).to_contain_text('Ответ модели')
         assert 'Дизайн' in completion.call_args.args[2][0]['content']
         page.reload()
+        page.click('#chatTab')
         expect(page.locator('#messages')).to_contain_text('Ответ модели')
         completion.side_effect = ClientError(502, 'Ошибка API')
         page.fill('#query', 'Повторить')
@@ -68,6 +70,7 @@ def check_settings(page):
         expect(page.locator('#mode')).to_have_text('Cloud.ru')
         page.reload()
         expect(page.locator('#mode')).to_have_text('Cloud.ru')
+        page.click('#chatTab')
         page.click('#mode')
         expect(page.locator('#apiKey')).to_have_value('')
         expect(page.locator('#models')).to_have_value('provider/model-a')
@@ -115,6 +118,7 @@ def check_persona_vk(page):
         page.click('#personaForm [type=submit]')
         expect(page.locator('#preferences')).not_to_be_visible()
         page.reload()
+        page.click('#chatTab')
         page.fill('#query', 'Привет')
         page.click('#send')
         expect(page.locator('.sender')).to_have_text('Мира')
@@ -151,25 +155,37 @@ def check_luna(page):
             assert result.ok
         page.goto(url)
         page.click('#vkOrbit')
-        page.click('#configureSection')
-        page.click('#vkAdd')
+        expect(page.locator('#groupGrid button')).to_have_count(99)
+        page.click('#addGroup')
         page.fill('#vkKey', 'g100')
         page.click('#vkConnect')
         expect(page.locator('#vkName')).to_have_text('Группа 100')
         expect(page.locator('#vkAdd')).to_be_disabled()
         page.click('#vkShow')
-        page.wait_for_function('() => targets.filter(t => t.group).length === 100')
-        assert page.evaluate("""() => targets.every(a => {
-            const found = hit(width/2+a.x, height/2+a.y);
-            return found?.group?.id === a.group.id && targets.every(b =>
-                a === b || Math.hypot(a.x-b.x,a.y-b.y) > a.r+b.r);
-        })""")
-        coords = page.evaluate("""() => {
-            const target = targets.find(t => t.group.id === 25);
-            return [width/2+target.x,height/2+target.y];
-        }""")
-        rect = page.locator('#graph').bounding_box()
-        page.mouse.click(rect['x']+coords[0], rect['y']+coords[1])
+        expect(page.locator('#groupGrid button')).to_have_count(100)
+        expect(page.locator('#addGroup')).to_be_hidden()
+        page.click('#back')
+        expect(page.locator('#graph')).to_be_visible()
+        page.set_viewport_size({'width': 1366, 'height': 820})
+        page.click('#rings')
+        page.click('#search')
+        page.fill('#filter', 'ВКонтакте')
+        page.press('#filter', 'Enter')
+        expect(page.locator('#rings')).to_have_attribute('aria-pressed','true')
+        page.wait_for_function('() => new Set(targets.map(t=>t.section)).size === 18 && selected === vkSection')
+        page.click('#overview')
+        expect(page.locator('#nucleus')).to_be_visible()
+        expect(page.locator('#groupGrid button')).to_have_count(100)
+        assert page.evaluate('''() => {
+            const circles = Array.from(document.querySelectorAll('#groupGrid button'));
+            const rects = circles.map(c=>c.getBoundingClientRect());
+            return new Set(circles.map(c=>c.title)).size === 100 && rects.every(a =>
+                a.width > 30 && rects.every(b => a === b ||
+                    a.left >= b.right || b.left >= a.right || a.top >= b.bottom || b.top >= a.bottom));
+        }''')
+        page.fill('#groupQuery', 'Группа 25')
+        expect(page.locator('#groupGrid button')).to_have_count(1)
+        page.click('#groupGrid button')
         expect(page.locator('#vkName')).to_have_text('Группа 25')
         page.click('#vkSample')
         expect(page.locator('#vkBreakdown')).to_contain_text('Кино и сериалы')
@@ -186,9 +202,27 @@ def check_luna(page):
         expect(page.locator('#vkName')).to_have_text('Группа 85')
         expect(page.locator('#vkInsight')).not_to_contain_text('Прогноз на')
         expect(page.locator('#vkBreakdown')).not_to_contain_text('Кино и сериалы')
+        page.click('#closePrefs')
+        page.fill('#groupQuery', '')
+        page.locator('#groupRows button').last.click()
+        expect(page.locator('#vkName')).to_have_text('Группа 100')
+        page.click('#vkShow')
+        expect(page.locator('#overview')).to_have_attribute('aria-pressed','true')
+        expect(page.locator('#count')).to_have_text('18 разделов')
+        page.click('#chatTab')
+        expect(page.locator('#query')).to_be_visible()
+        page.click('#groupTab')
+        expect(page.locator('#groupGrid button')).to_have_count(100)
+
 
 
 def check_chat(page):
+    expect(page.locator('#communities')).to_be_visible()
+    expect(page.locator('#groupCapacity')).to_have_text('0 / 100')
+    page.click('#addGroup')
+    expect(page.locator('#vkKey')).to_be_visible()
+    page.click('#closePrefs')
+    page.click('#chatTab')
     page.locator('#suggestions button').first.click()
     expect(page.locator('.links button')).to_have_count(18)
     page.locator('.links button').nth(1).click()
@@ -205,6 +239,7 @@ def check_chat(page):
     page.press('#query', 'Enter')
     expect(page.locator('#messages')).to_contain_text('Нейросети')
     page.reload()
+    page.click('#chatTab')
     expect(page.locator('#messages')).to_contain_text('Нейросети')
 
     page.click('#new')
@@ -238,6 +273,15 @@ def check_map(page):
         const graph = document.getElementById('graph');
         return graph.width === graph.clientWidth;
     }""")
+    page.wait_for_function('() => targets.length && overviewActive')
+    assert page.evaluate('''() => sections.every(section => {
+        const [x,y] = polar(section.index*step, radius*.45);
+        const [u,v] = polar(section.index*step, radius*.90);
+        return hit(width/2+x,height/2+y)?.section === section &&
+               hit(width/2+u,height/2+v)?.section === section;
+    })''')
+    page.click('#rings')
+    expect(page.locator('#nucleus')).to_be_hidden()
     rect = page.locator('#graph').bounding_box()
     page.mouse.click(rect['width']/2, rect['y'] + rect['height']*.30)
     assert 'Проекты' in page.inner_text('#scope')

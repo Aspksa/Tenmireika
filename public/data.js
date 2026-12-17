@@ -25,6 +25,7 @@ const sections = [
 const vkSection = sections.find(s => s.name === 'ВК');
 const personalitySection = sections.find(s => s.name === 'Личность');
 const icons = {
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1"/>',
   person: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/>',
   settings: '<path d="M10 2h4l.6 2.5 2 .9L19 4.2l2 3.5-1.9 1.8.2 2.5-.2 2.5 1.9 1.8-2 3.5-2.4-1.2-2 .9L14 22h-4l-.6-2.5-2-.9L5 19.8l-2-3.5 1.9-1.8L4.7 12l.2-2.5L3 7.7l2-3.5 2.4 1.2 2-.9Z"/><circle cx="12" cy="12" r="3.5"/>',
   cloud: '<path d="M6 19a5 5 0 0 1-1-9.9 7 7 0 0 1 13.7 1.2A4.4 4.4 0 0 1 18 19Z"/>',
