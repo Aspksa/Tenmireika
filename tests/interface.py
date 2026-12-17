@@ -36,7 +36,6 @@ def check_cloud(page):
         assert page.request.get(url + '/server.py').status == 404
         assert page.request.post(url + '/api/turn', data={},
                                  headers={'Origin': 'https://example.org'}).status == 403
-        page.click('#chatTab')
         page.click('#scope')
         page.get_by_text('Дизайн', exact=True).click()
         page.fill('#query', 'Проверка')
@@ -44,7 +43,6 @@ def check_cloud(page):
         expect(page.locator('#messages')).to_contain_text('Ответ модели')
         assert 'Дизайн' in completion.call_args.args[2][0]['content']
         page.reload()
-        page.click('#chatTab')
         expect(page.locator('#messages')).to_contain_text('Ответ модели')
         completion.side_effect = ClientError(502, 'Ошибка API')
         page.fill('#query', 'Повторить')
@@ -70,7 +68,6 @@ def check_settings(page):
         expect(page.locator('#mode')).to_have_text('Cloud.ru')
         page.reload()
         expect(page.locator('#mode')).to_have_text('Cloud.ru')
-        page.click('#chatTab')
         page.click('#mode')
         expect(page.locator('#apiKey')).to_have_value('')
         expect(page.locator('#models')).to_have_value('provider/model-a')
@@ -118,7 +115,6 @@ def check_persona_vk(page):
         page.click('#personaForm [type=submit]')
         expect(page.locator('#preferences')).not_to_be_visible()
         page.reload()
-        page.click('#chatTab')
         page.fill('#query', 'Привет')
         page.click('#send')
         expect(page.locator('.sender')).to_have_text('Мира')
@@ -164,7 +160,7 @@ def check_luna(page):
         page.click('#vkShow')
         expect(page.locator('#groupGrid button')).to_have_count(100)
         expect(page.locator('#addGroup')).to_be_hidden()
-        page.click('#back')
+        page.click('#backGroups')
         expect(page.locator('#graph')).to_be_visible()
         page.set_viewport_size({'width': 1366, 'height': 820})
         page.click('#rings')
@@ -209,11 +205,32 @@ def check_luna(page):
         page.click('#vkShow')
         expect(page.locator('#overview')).to_have_attribute('aria-pressed','true')
         expect(page.locator('#count')).to_have_text('18 разделов')
-        page.click('#chatTab')
+        page.fill('#query', 'Черновик')
+        page.click('#expand')
+        expect(page.locator('#vkPanel')).to_be_hidden()
+        expect(page.locator('#chatPanel')).to_be_hidden()
+        page.keyboard.press('Escape')
+        expect(page.locator('#query')).to_have_value('Черновик')
+        expect(page.locator('#groupGrid button[aria-current=true]')).to_have_text('100')
         expect(page.locator('#query')).to_be_visible()
-        page.click('#groupTab')
         expect(page.locator('#groupGrid button')).to_have_count(100)
 
+
+
+def check_columns(page):
+    expect(page.locator('#rings')).to_have_attribute('aria-pressed', 'true')
+    for width in [921, 1024, 1366]:
+        page.set_viewport_size({'width': width, 'height': 768})
+        for selector in ('#communities', '#graph', '#query'):
+            expect(page.locator(selector)).to_be_visible()
+        assert page.evaluate("""() => {
+            const [left, center, right] = ['vkPanel','graph','chatPanel'].map(id =>
+                document.getElementById(id).getBoundingClientRect());
+            return left.right <= center.left && center.right <= right.left &&
+                Math.abs(center.left + center.right - innerWidth) < 1 &&
+                [...document.querySelectorAll('header,.tools,#groupGrid')].every(el =>
+                    el.scrollWidth <= el.clientWidth + 1);
+        }""")
 
 
 def check_chat(page):
@@ -222,7 +239,6 @@ def check_chat(page):
     page.click('#addGroup')
     expect(page.locator('#vkKey')).to_be_visible()
     page.click('#closePrefs')
-    page.click('#chatTab')
     page.locator('#suggestions button').first.click()
     expect(page.locator('.links button')).to_have_count(18)
     page.locator('.links button').nth(1).click()
@@ -239,7 +255,6 @@ def check_chat(page):
     page.press('#query', 'Enter')
     expect(page.locator('#messages')).to_contain_text('Нейросети')
     page.reload()
-    page.click('#chatTab')
     expect(page.locator('#messages')).to_contain_text('Нейросети')
 
     page.click('#new')
@@ -273,7 +288,8 @@ def check_map(page):
         const graph = document.getElementById('graph');
         return graph.width === graph.clientWidth;
     }""")
-    page.wait_for_function('() => targets.length && overviewActive')
+    page.click('#overview')
+    page.wait_for_function('() => overviewActive && targets.some(t => t.r > radius*.08)')
     assert page.evaluate('''() => sections.every(section => {
         const [x,y] = polar(section.index*step, radius*.45);
         const [u,v] = polar(section.index*step, radius*.90);
@@ -283,7 +299,8 @@ def check_map(page):
     page.click('#rings')
     expect(page.locator('#nucleus')).to_be_hidden()
     rect = page.locator('#graph').bounding_box()
-    page.mouse.click(rect['width']/2, rect['y'] + rect['height']*.30)
+    page.wait_for_function('() => !overviewActive && !targets.some(t => t.r > radius*.08)')
+    page.mouse.click(rect['x'] + rect['width']/2, rect['y'] + rect['height']*.30)
     assert 'Проекты' in page.inner_text('#scope')
     page.click('#discuss')
     expect(page.locator('#messages')).to_contain_text('Команда')
@@ -292,6 +309,12 @@ def check_map(page):
 def check_mobile(page):
     page.click('#new')
     page.set_viewport_size({'width': 390, 'height': 844})
+    page.click('#vkOrbit')
+    expect(page.locator('#communities')).to_be_visible()
+    page.click('#chatTab')
+    expect(page.locator('#query')).to_be_visible()
+    page.click('#groupTab')
+    page.click('#backGroups')
     page.click('#showChat')
     page.click('#scope')
     page.get_by_text('Заметки', exact=True).click()
@@ -312,6 +335,7 @@ if __name__ == '__main__':
         with running_server() as url:
             page.goto(url)
             expect(page.locator('#mode')).to_have_text('Локально')
+            check_columns(page)
             check_chat(page)
             check_map(page)
             check_mobile(page)

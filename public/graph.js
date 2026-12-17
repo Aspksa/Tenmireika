@@ -143,11 +143,11 @@ function sector(section) {
   ctx.shadowBlur = 5;
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#07121ef0';
-  ctx.strokeText(label,tx,ty);
+  const length = Math.min(ctx.measureText(label).width, radius*.31);
+  ctx.strokeText(label,tx,ty,length);
   ctx.fillStyle = active ? '#fff' : color;
-  ctx.fillText(label,tx,ty);
+  ctx.fillText(label,tx,ty,length);
   ctx.shadowBlur = 0;
-  const length = ctx.measureText(label).width;
   const cx = tx + (ctx.textAlign === 'center' ? 0 : Math.sign(tx)*length/2);
   targets.push({x:cx, y:ty, rx:length/2+6, ry:12, section});
 }
@@ -169,7 +169,7 @@ function core() {
   ctx.fillText('TENMIREIKA',0,r*.5);
 }
 
-let overviewActive = true;
+let overviewActive = false;
 for (const button of [$('overview'), $('rings')]) {
   button.onclick = () => {
     overviewActive = button === $('overview');

@@ -395,7 +395,7 @@ function showGroups() {
     $('groupQuery').value = '';
     prefs.close();
   }
-  showSidebar(false);
+  showSidebar('vkPanel');
 }
 $('vkOrbit').onclick = $('vkShow').onclick = $('groupTab').onclick = showGroups;
 $('manageGroups').onclick = () => openSettings('vk');
@@ -411,7 +411,7 @@ function renderGroups() {
   const grid = $('groupGrid'), rows = $('groupRows');
   const matches = vk.groups.filter(g => normalize(g.name+' '+g.id).includes(filter));
   const summary = filter ? 'Найдено групп — '+matches.length :
-    count ? 'Выберите группу для просмотра аналитики' : 'До 100 сообществ';
+    count ? 'Выберите группу для анализа' : 'До 100 сообществ';
   $('groupCapacity').textContent = count+' / '+vk.limit;
   $('groupFilter').hidden = !count;
   $('addGroup').hidden = count >= vk.limit;
@@ -447,7 +447,7 @@ function renderGroups() {
     rows.append(row);
   }
   if (!filter) {
-    const slots = Math.min(vk.limit,Math.max(28,Math.ceil(count/7)*7));
+    const slots = Math.min(vk.limit,Math.max(28,count));
     for (let i=count; i<slots; i++) grid.append(element('span'));
   }
   if (filter && !matches.length) rows.append(element('p','Группы не найдены'));

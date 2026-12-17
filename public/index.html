@@ -16,54 +16,13 @@
 </head>
 <body>
   <main>
-    <section class="atlas" aria-label="Карта знаний">
+    <aside class="sidebar" id="vkPanel" aria-label="Группы ВК">
       <header>
-        <img src="logo.svg" width="35" height="35" alt="">
-        <h1>Tenmireika</h1>
-        <span class="divider"></span><span class="map-title">Карта знаний</span>
-        <div class="space"></div>
-        <div id="layouts" role="group" aria-label="Вид карты">
-          <button id="overview" data-icon="network" aria-pressed="true">Обзор</button>
-          <button id="rings" data-icon="center" aria-pressed="false">Кольца</button>
-        </div>
-        <button class="mobile" id="vkOrbit" aria-label="Группы ВК">ВК</button>
-        <button id="search" data-icon="search" aria-label="Поиск по карте"></button>
-        <button id="settings" data-icon="settings" aria-label="Настройки проекта"></button>
-        <button id="expand" data-icon="expand" aria-label="Развернуть карту"></button>
-        <button class="mobile" id="showChat" data-icon="chat">Чат</button>
-      </header>
-      <div id="view">
-        <canvas id="graph" tabindex="0" aria-label="Интерактивная карта. Используйте стрелки для перемещения, плюс и минус для масштаба. Для выбора раздела откройте поиск."></canvas>
-        <canvas id="nucleus" aria-hidden="true"></canvas>
-        <div id="tooltip" hidden></div>
-        <div id="selection" hidden>
-          <button id="discuss" data-icon="chat"></button>
-          <button id="configureSection" data-icon="settings" hidden>Настроить</button>
-          <button id="clear" data-icon="close" aria-label="Снять выделение"></button>
-        </div>
-        <div class="status"><i></i><span id="total"></span><span class="dot">·</span><span id="count"></span></div>
-        <div class="zoom">
-          <div class="group">
-            <button id="minus" data-icon="minus" aria-label="Уменьшить"></button>
-            <button id="percent" aria-label="Масштаб 100%">100%</button>
-            <button id="plus" data-icon="plus" aria-label="Увеличить"></button>
-          </div>
-          <button id="reset" data-icon="center" aria-label="Вернуть карту в центр"></button>
-        </div>
-      </div>
-    </section>
-    <aside class="sidebar" aria-label="Группы ВК и чат">
-      <header>
-        <button class="mobile" id="back" data-icon="back" aria-label="К карте"></button>
-        <button id="groupTab" data-icon="people" aria-controls="communities" aria-pressed="true">Группы ВК</button>
-        <button id="chatTab" data-icon="chat" aria-controls="chat" aria-pressed="false">Чат</button>
+        <button class="mobile" id="backGroups" data-icon="back" aria-label="К карте"></button>
+        <h2 data-icon="people">Группы ВК</h2>
         <div class="space"></div>
         <span id="groupCapacity"></span>
-        <div id="chatTools" hidden>
-          <button id="mode" hidden aria-label="Настройки Cloud.ru"></button>
-          <button id="history" data-icon="history" aria-label="История чатов"></button>
-          <button id="new" data-icon="new" aria-label="Новый чат"></button>
-        </div>
+        <button class="mobile" id="chatTab" data-icon="chat" aria-label="Перейти в чат"></button>
       </header>
       <section id="communities" aria-label="Группы ВК">
         <div id="groupFilter" hidden>
@@ -85,7 +44,56 @@
         </div>
         <button id="addGroup" data-icon="plus">Добавить группу</button>
       </section>
-      <section id="chat" class="chat" aria-label="Чат" hidden>
+    </aside>
+    <section class="atlas" aria-label="Карта знаний">
+      <header>
+        <img src="logo.svg" width="35" height="35" alt="">
+        <h1>Tenmireika</h1>
+        <span class="divider"></span><span class="map-title">Карта знаний</span>
+        <div class="space"></div>
+        <div id="layouts" role="group" aria-label="Вид карты">
+          <button id="overview" data-icon="network" aria-pressed="false">Обзор</button>
+          <button id="rings" data-icon="center" aria-pressed="true">Кольца</button>
+        </div>
+        <button class="mobile" id="vkOrbit" aria-label="Группы ВК">ВК</button>
+        <button id="search" data-icon="search" aria-label="Поиск по карте"></button>
+        <button id="settings" data-icon="settings" aria-label="Настройки проекта"></button>
+        <button id="expand" data-icon="expand" aria-label="Развернуть карту"></button>
+        <button class="mobile" id="showChat" data-icon="chat">Чат</button>
+      </header>
+      <div id="view">
+        <canvas id="graph" tabindex="0" aria-label="Интерактивная карта. Используйте стрелки для перемещения, плюс и минус для масштаба. Для выбора раздела откройте поиск."></canvas>
+        <canvas id="nucleus" aria-hidden="true" hidden></canvas>
+        <div id="tooltip" hidden></div>
+        <div id="selection" hidden>
+          <button id="discuss" data-icon="chat"></button>
+          <button id="configureSection" data-icon="settings" hidden>Настроить</button>
+          <button id="clear" data-icon="close" aria-label="Снять выделение"></button>
+        </div>
+        <div class="status"><i></i><span id="total"></span><span class="dot">·</span><span id="count"></span></div>
+        <div class="zoom">
+          <div class="group">
+            <button id="minus" data-icon="minus" aria-label="Уменьшить"></button>
+            <button id="percent" aria-label="Масштаб 100%">100%</button>
+            <button id="plus" data-icon="plus" aria-label="Увеличить"></button>
+          </div>
+          <button id="reset" data-icon="center" aria-label="Вернуть карту в центр"></button>
+        </div>
+      </div>
+    </section>
+    <aside class="sidebar" id="chatPanel" aria-label="Чат">
+      <header>
+        <button class="mobile" id="back" data-icon="back" aria-label="К карте"></button>
+        <h2 data-icon="chat">Чат</h2>
+        <button class="mobile" id="groupTab" aria-label="Группы ВК">ВК</button>
+        <div class="space"></div>
+        <div id="chatTools">
+          <button id="mode" hidden aria-label="Настройки Cloud.ru"></button>
+          <button id="history" data-icon="history" aria-label="История чатов"></button>
+          <button id="new" data-icon="new" aria-label="Новый чат"></button>
+        </div>
+      </header>
+      <section id="chat" class="chat">
         <div id="feed">
           <div id="welcome">
             <canvas width="420" height="420" id="orb" aria-hidden="true"></canvas>

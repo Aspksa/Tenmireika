@@ -26,9 +26,9 @@ document.querySelectorAll('#suggestions button').forEach(button => {
 });
 
 const dialog = document.querySelector('dialog');
-const mobile = matchMedia('(max-width:780px)');
+const mobile = matchMedia('(max-width:920px)');
 mobile.addEventListener('change', () => {
-  main.classList.remove('talking');
+  delete main.dataset.panel;
   if (main.classList.contains('wide')) expand();
 });
 const query = $('query');
@@ -108,21 +108,17 @@ function save() {
     $('history').title = 'История доступна только до перезагрузки страницы';
   }
 }
-function showSidebar(chat) {
+function showSidebar(id) {
   if (main.classList.contains('wide')) expand();
-  if (mobile.matches) main.classList.add('talking');
-  $('chat').hidden = $('chatTools').hidden = !chat;
-  $('groupCapacity').hidden = $('communities').hidden = chat;
-  $('groupTab').setAttribute('aria-pressed',String(!chat));
-  $('chatTab').setAttribute('aria-pressed',String(chat));
+  if (mobile.matches) main.dataset.panel = id;
 }
 function showChat() {
-  showSidebar(true);
+  showSidebar('chatPanel');
   $('feed').scrollTop = $('feed').scrollHeight;
   if (!mobile.matches) query.focus();
 }
 $('showChat').onclick = $('chatTab').onclick = showChat;
-$('back').onclick = () => main.classList.remove('talking');
+$('backGroups').onclick = $('back').onclick = () => { delete main.dataset.panel; };
 $('discuss').onclick = () => {
   showChat();
   send('Какие темы есть в разделе «'+selected.name+'»?');
@@ -198,7 +194,7 @@ document.addEventListener('keydown', e => {
   if (dialog.open || $('preferences').open) return;
   if (e.key === 'Escape') {
     if (main.classList.contains('wide')) expand();
-    else if (mobile.matches && main.classList.contains('talking')) $('back').click();
+    else if (main.dataset.panel) $('back').click();
     else choose(null);
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {

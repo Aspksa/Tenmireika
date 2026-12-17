@@ -23,9 +23,15 @@ button {
 button:hover { background: #ffffff0b; color: white }
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 2px }
 svg { display: block; width: 20px; height: 20px; flex: none }
-main { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 1fr clamp(366px, 29vw, 490px); overflow: hidden }
+main {
+  --side: clamp(244px, 24vw, 440px);
+  height: 100vh; height: 100dvh; display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr) var(--side); overflow: hidden;
+}
 .atlas, .sidebar, .chat { min-width: 0; min-height: 0; display: flex; flex-direction: column }
-.sidebar { border-left: 1px solid var(--line); background: #0a1520 }
+.sidebar { --pad: clamp(12px, 1.35vw, 24px); background: #0a1520 }
+#vkPanel { border-right: 1px solid var(--line) }
+#chatPanel { border-left: 1px solid var(--line) }
 .chat { flex: 1 }
 header { height: 70px; flex: none; padding: 0 calc(var(--pad) - 7px) 0 var(--pad); border-bottom: 1px solid var(--line); gap: 9px }
 .atlas { position: relative }
@@ -38,18 +44,18 @@ h2 { font-size: 18px; letter-spacing: -.4px }
 #chatTools { display: flex; align-items: center }
 .sidebar header { gap: 4px; padding: 0 15px }
 #groupCapacity { color: #97acbf; font: 12px monospace; letter-spacing: 1px }
-#groupTab, #chatTab { height: 100%; gap: 7px; padding: 0 10px; font-size: 14px; border-bottom: 2px solid transparent; border-radius: 0 }
-.sidebar header svg { width: 17px }
-.sidebar header [aria-pressed=true] { border-color: var(--mint) !important; color: var(--mint) }
+.sidebar h2 { display: flex; align-items: center; gap: 10px; font-size: 16px; letter-spacing: 0 }
+.sidebar h2 svg { color: var(--mint) }
+.sidebar header svg { width: 18px }
 #nucleus { position: absolute; top: 50%; left: 50%; pointer-events: none }
 #layouts { display: flex; margin-right: 12px; border-radius: 9px; border: 1px solid var(--line); padding: 3px; background: #08131d }
 #layouts button { font-size: 13px; padding: 0 12px; height: 30px; border-radius: 6px; gap: 6px }
 #layouts button[aria-pressed=true] { color: var(--mint); background: #123036 }
 #layouts svg { width: 15px }
-@media(max-width:1190px) {
+@media(max-width:1460px) {
   .map-title, .divider { display: none }
 }
-@media(min-width:781px) and (max-width:925px) {
+@media(min-width:921px) and (max-width:1130px) {
   .atlas header { gap: 3px; padding: 0 8px }
   .atlas h1 { font-size: 17px }
   #layouts { margin-right: 0 }
@@ -58,14 +64,13 @@ h2 { font-size: 18px; letter-spacing: -.4px }
 }
 @media(max-width: 1100px) {
   .sidebar header { padding: 0 8px; gap: 1px }
-  #groupTab, #chatTab { padding: 0 7px }
+  .sidebar h2 { font-size: 15px; gap: 7px }
 }
-@media(max-width:780px) {
+@media(max-width:920px) {
   #layouts { position: absolute; top: 114px; left: 50%; transform: translateX(-50%); margin: 0; z-index: 1 }
-  #chatTab svg, #groupTab svg { display: none }
+  .sidebar h2 svg { display: none }
 }
 @media(max-width:380px) {
-  #groupTab, #chatTab { padding: 0 4px; font-size: 13px }
   .sidebar header button { min-width: 30px }
 }
 @media(max-height:540px) {
@@ -147,15 +152,26 @@ dialog::backdrop { background: #020711aa; backdrop-filter: blur(5px) }
   #suggestions button { min-height: 43px }
   #composer { margin-bottom: 14px }
 }
-@media(max-width: 1020px) {
-  main { grid-template-columns: 1fr 354px }
+@media(max-width: 1450px) {
   #suggestions button { font-size: 13px; padding: 10px; gap: 9px }
 }
-@media(max-width: 780px) {
+@media(min-width:921px) and (max-width:1190px) {
+  #welcome h3 { font-size: 22px }
+  #welcome p { font-size: 13px }
+  #suggestions button { padding: 8px; gap: 6px }
+  #suggestions svg:last-child { display: none }
+  #composer { padding: 12px 7px 8px }
+  #scope { gap: 4px; padding: 0 6px }
+  .tools { gap: 3px }
+  .zoom { right: 12px }
+  .status { left: 12px; font-size: 12px }
+}
+@media(max-width: 920px) {
   main { display: flex }
   .mobile { display: flex; color: var(--mint) }
-  .atlas, .sidebar { width: 100%; border: 0 }
-  main:not(.talking) .sidebar, .talking .atlas, #expand, #tooltip { display: none }
+  .atlas, #vkPanel, #chatPanel { width: 100%; border: 0 }
+  main:not([data-panel=vkPanel]) #vkPanel, main:not([data-panel=chatPanel]) #chatPanel,
+  main[data-panel] .atlas, #expand, #tooltip { display: none }
   header { height: 60px; padding: 0 15px; gap: 6px }
   #showChat { padding: 0 8px }
   h1 { font-size: 19px }
