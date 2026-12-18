@@ -56,6 +56,7 @@ function renderVk(adding = false) {
   $('unreadCount').textContent = $('vkGrowth').textContent = '—';
   $('wallKey').value = '';
   $('wallPanel').open = false;
+  $('lunaHistory').open = $('plan').open = false;
   $('vkAlerts').hidden = true;
   $('compareGroups').hidden = !vk.groups.length;
   $('vkAuto').checked = !!vk.daily;
@@ -92,9 +93,9 @@ async function readReport(id) {
   }
 }
 
-async function vkAction(action) {
+async function vkAction(action, extra = {}) {
   if (saving) return;
-  const data = {action, id: groupId};
+  const data = {...extra, action, id: groupId};
   if (action === 'connect') data.key = $('vkKey').value.trim();
   if (action === 'wall') {
     data.userKey = $('wallKey').value.trim();
@@ -113,11 +114,12 @@ async function vkAction(action) {
     const result = await api('vk', data);
     if (action === 'unread') {
       $('unreadCount').textContent = vkNumber(result.unread);
-    } else if (['statistics','audience','wall'].includes(action)) {
+    } else if (['statistics','audience','wall','lunaSave','lunaStart','lunaCancel'].includes(action)) {
       ++reportRequest;
       const preferred = ['reach','visitors','views','likes','subscribed'].find(key=>result.daily.some(row=>row[key]!=null));
       showReport(result, action === 'statistics' ? preferred : $('vkMetric').value);
       $('vkAdvanced').open = false;
+      if (action === 'lunaSave') $('lunaDialog').close();
       if (action === 'audience') $('vkAudience').scrollIntoView({block:'nearest'});
       if (action === 'wall') {
         $('wallPanel').open = true;
@@ -133,11 +135,13 @@ async function vkAction(action) {
     }
     vkNote('vkFeedback', {
       connect:'Группа подключена', disconnect:'Группа и её история удалены', refresh:'Замер сохранён',
+      lunaSave:'Память обновлена', lunaStart:'Проверка началась', lunaCancel:'Проверка отменена',
       wall:'Публикации загружены', statistics:'Статистика загружена', audience:'Анализ завершён', unread:'Счётчик обновлён'
     }[action]);
   } catch (error) {
     vkNote('vkFeedback');
-    vkNote('vkError', error.message);
+    if (action === 'lunaSave') $('lunaError').textContent = error.message;
+    else vkNote('vkError', error.message);
   } finally {
     saving = false;
     controls.forEach(control => control.disabled = false);

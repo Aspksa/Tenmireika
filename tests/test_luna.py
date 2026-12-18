@@ -96,7 +96,7 @@ class LunaTests(unittest.TestCase):
         self.assertEqual(other['samples'], [])
         self.vk.handle({'action': 'disconnect', 'id': 1})
         self.assertFalse(self.vk.analytics.report(1)['daily'])
-        self.assertEqual(self.vk.analytics.report(2), other)
+        self.assertEqual(self.vk.handle({'action':'report', 'id':2}), other)
 
     def test_small_sample_and_duplicates(self):
         data = luna.audience([{'id':i,'interests':'спорт'} for i in (0,1,1,2,3)])

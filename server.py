@@ -31,7 +31,7 @@ ASSETS = {
     'logo.svg': 'image/svg+xml',
     'style.css': 'text/css; charset=utf-8',
     'vk.css': 'text/css; charset=utf-8',
-    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'chat', 'settings', 'vk', 'dashboard')},
+    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'chat', 'settings', 'vk', 'dashboard', 'manager')},
 }
 
 

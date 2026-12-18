@@ -238,6 +238,9 @@ class Community:
             rows.append(dict(group, observed=observed, **vk_insights.compare(history, wall)))
         return {'groups': rows, 'today': luna.today().isoformat()}
 
+    def _report(self, group, data):
+        return self.analytics.report(group['id'], group=group, request=data)
+
     def handle(self, data):
         if not isinstance(data, dict):
             raise ValueError
@@ -276,6 +279,11 @@ class Community:
             if gid not in self.groups:
                 raise VKError('Выберите подключённую группу.')
             group, key, _ = self.groups[gid]
+            if action in ('lunaSave','lunaStart','lunaCancel'):
+                try:
+                    return self._report(group, data)
+                except ValueError:
+                    raise VKError('Проверьте настройки Луны и обновите отчёт группы.') from None
             if action == 'export':
                 return group, self.analytics.report(gid)
             if action == 'disconnect':
@@ -304,10 +312,10 @@ class Community:
             elif action != 'report':
                 raise ValueError
             if action != 'wall':
-                return self.analytics.report(gid)
+                return self._report(group, data)
         wall = wall_sample(token(data.get('userKey')), gid, group.get('members'))
         with self.lock:
             if self.groups.get(gid) is not entry:
                 raise VKError('Подключение изменилось. Повторите загрузку.')
             self.analytics.record(gid, 'wall', {luna.today().isoformat(): wall})
-            return self.analytics.report(gid)
+            return self._report(group, data)

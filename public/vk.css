@@ -228,3 +228,25 @@ div.compare-row { position: sticky; top: 0; background: #101b2a; font-size: 12px
 }
 
 #groupAlerts { margin: 8px 0; width: 100%; color: #ffce90; font-size: 13px; background: #312820 }
+
+/* Per-group Luna strategy */
+#strategy { margin: 12px 0 6px; border-top: 1px solid #393954; padding-top: 13px; overflow-wrap: anywhere }
+#vkForm #strategy h4 { margin: 0 }
+#vkForm #lunaEdit, #vkForm #lunaCancel { color: #c9c5ff; background: #9284ee14; border: 1px solid #494669 }
+#lunaFocus { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
+#lunaFocus span { background: #333254; color: #ddd9ff; border-radius: 6px; font-size: 13px; padding: 5px 9px }
+#lunaFocus span+span { color: #87eed9; background: #183839 }
+#lunaGrowth p, #lunaTrial p, #lunaAdvice p, #lunaLearned p { margin: 7px 0 }
+#lunaAdvice, #lunaTrial:not(:has(>p:only-child)) { padding: 13px; background: #10172599; border-radius: 10px; margin: 12px 0 }
+#lunaAdvice b, #lunaTrial b, #lunaLearned b { color: #c8bcff; display: block; margin-bottom: 5px }
+#lunaLearned b { margin-top: 16px }
+#vkForm #lunaStart, #lunaSave { background: var(--mint); color: #071920; font-weight: bold; padding: 0 12px }
+#lunaHistory { margin-top: 14px; padding-top: 8px; border-top: 1px solid #383952 }
+#lunaDialog { background: #111827 }
+#lunaDialog p { color: #a7b6ce; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere }
+#lunaForm label { display: block; margin: 16px 0 6px; font-size: 14px }
+#lunaForm input, #lunaForm select, #lunaForm textarea { width: 100%; padding: 10px; color: #edf3fa; border: 1px solid #344057; background: #0c121f; border-radius: 9px; font-size: 14px }
+#lunaForm textarea { height: 95px; outline: revert !important }
+#lunaSave { margin: 16px 0 0 auto }
+#lunaError { color: #ffaf8a; margin-top: 6px }
+.luna-notes { white-space: pre-wrap }

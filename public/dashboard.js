@@ -288,8 +288,7 @@ function drawWall(wall) {
     root.append(element('p','Позитивных — '+positive+' · негативных — '+negative+' · без явной оценки — '+mixed+
       '. Локальный словарь учитывает слова и эмодзи, может не распознать иронию.'));
   } else root.append(element('p','Нет доступных комментариев для оценки.'));
-  return {hour, topic:topics.find(b=>b.measured>=2)?.label, format:formats.find(b=>b.measured>=2)?.label,
-    negative:negative>positive && negative>=3};
+  return {hour, negative:negative>positive && negative>=3};
 }
 
 function drawDashboard(report) {
@@ -307,9 +306,12 @@ function drawDashboard(report) {
     [label,...report.digests.map(d=>key==='delta'?signed(d[key]):vkNumber(d[key]))])),
     element('p','Прирост по замерам до сегодня. Остальные показатели за полные дни до вчера включительно. Тире — не хватает данных.'));
   const best = drawWall(report.wall);
-  const topic = best.topic || report.samples.at(-1)?.topics[0]?.name;
+  drawManager(report);
+  const topic = report.manager.topic;
+  const format = report.manager.preferred;
   const plan = $('planBody');
-  plan.replaceChildren(...report.diagnostics.map(note=>element('p',note)));
+  const active = report.manager.log.find(t=>t.actual==null);
+  plan.replaceChildren(element('p',active ? 'Идёт проверка. '+active.advice : report.manager.advice));
   if (best.negative) plan.append(element('p','В выборке преобладают негативные сигналы. Проверьте жалобы и подготовьте ответы.'));
   if (report.digests[1].delta < 0) plan.append(element('p','Аудитория сократилась. Сопоставьте дни выходов со сменой тем и частотой постов.'));
   const focus = topic ? '«'+topic+'»' : 'главная тема сообщества';
@@ -320,7 +322,7 @@ function drawDashboard(report) {
     'История подписчика с его согласия', 'Проверка популярного мифа', 'Обсуждение с примерами', 'Итоги и голосование за следующую тему'];
   ideas.forEach((idea,i)=>{
     const day = new Date((dayNumber(report.today)+i+1)*86400000).toISOString().slice(0,10);
-    list.append(element('li',vkDate(day)+' · '+idea+(best.format && i%2===0 ? ' · '+best.format : '')));
+    list.append(element('li',vkDate(day)+' · '+idea+(format && i%2===0 ? ' · '+format : '')));
   });
   plan.append(list);
 }

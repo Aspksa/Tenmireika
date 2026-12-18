@@ -7,6 +7,8 @@ from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from statistics import mean
 
+import luna_manager
+
 MSK = timezone(timedelta(hours=3))
 TOPICS = {
     'Музыка': r'музык|гитар|концерт|вокал|музыкан|music|джаз|рок-н-ролл',
@@ -170,11 +172,52 @@ class Analytics:
             db.execute("""CREATE TABLE IF NOT EXISTS observations (
                 community INTEGER, day TEXT, category TEXT, payload TEXT NOT NULL,
                 PRIMARY KEY (community, day, category))""")
+            luna_manager.initialize(db)
 
     def record(self, group_id, category, rows):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.executemany('INSERT OR REPLACE INTO observations VALUES(?,?,?,?)',
                            [(group_id, day, category, json.dumps(row)) for day, row in rows.items()])
+
+            if category == 'members' and today().isoformat() in rows:
+                self._predict(db, group_id)
+
+    def _predict(self, db, gid):
+        """Freeze only estimates made before their target date, never backfill predictions."""
+        import vk_insights
+        issued = today().isoformat()
+        rows = db.execute("""SELECT day,payload FROM observations WHERE community=?
+                             AND category='members' AND day<=? ORDER BY day""", (gid,issued))
+        history = {day:json.loads(payload) for day,payload in rows}
+        estimates = vk_insights.projections(history)
+        tomorrow = forecast([(day,row['members']) for day,row in history.items()])
+        if tomorrow:
+            estimates.append(tomorrow)
+        db.executemany('INSERT OR REPLACE INTO luna_predictions VALUES(?,?,?,?)',
+                       [(gid,issued,p['date'],p['estimate']) for p in estimates])
+
+    def _manage(self, group, request, history, samples):
+        gid = group['id']
+        action = request['action']
+        day = today()
+        names = [name for name,pattern in TOPICS.items() if re.search(pattern,group['name'].lower())]
+        with closing(sqlite3.connect(self.path)) as db, db:
+            if action == 'lunaSave':
+                luna_manager.save_profile(db,gid,request.get('profile'))
+            elif action == 'lunaCancel':
+                trial_id = request.get('trial')
+                if type(trial_id) is not int or not 0 < trial_id < 2**63:
+                    raise ValueError
+                db.execute('DELETE FROM luna_trials WHERE community=? AND id=? AND actual IS NULL',
+                           (gid,trial_id))
+            state = luna_manager.strategy(db,gid,history,samples,day,names)
+            if action == 'lunaStart':
+                if (request.get('advice') != state['advice'] or request.get('goal') != state['profile']['goal']
+                        or request.get('baseline') != state['baseline'] or request.get('today') != day.isoformat()):
+                    raise ValueError
+                luna_manager.start(db,gid,state,day)
+                state['log'] = luna_manager.trials(db,gid,history,day)
+            return state
 
     def daily_enabled(self, enabled=None):
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -209,7 +252,7 @@ class Analytics:
                     history.setdefault(day, {}).update(json.loads(payload))
         return history, samples[-2:], wall
 
-    def report(self, group_id):
+    def report(self, group_id, *, group=None, request=None):
         import vk_insights
         history, samples, wall = self.records(group_id)
         models = {}
@@ -218,12 +261,17 @@ class Analytics:
             model = forecast(series)
             if model:
                 models[metric] = model
-        return {'daily': [{'day': day, **row} for day, row in history.items()],
+        result = {'daily': [{'day': day, **row} for day, row in history.items()],
                 'samples': samples, 'models': models, 'wall': wall,
                 'diagnostics': vk_insights.diagnostics(history),
                 'projections': vk_insights.projections(history), 'alerts': vk_insights.signals(history),
                 'digests': [vk_insights.digest(history, n) for n in (1, 7)], 'today': today().isoformat()}
 
+        if group is not None:
+            result['manager'] = self._manage(group, request, history, samples)
+        return result
+
     def forget(self, group_id):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('DELETE FROM observations WHERE community=?', (group_id,))
+            luna_manager.forget(db,group_id)

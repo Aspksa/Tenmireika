@@ -11,6 +11,7 @@
   <script defer src="graph.js"></script>
   <script defer src="chat.js"></script>
   <script defer src="settings.js"></script>
+  <script defer src="manager.js"></script>
   <script defer src="dashboard.js"></script>
   <script defer src="vk.js"></script>
   <link rel="stylesheet" href="vk.css">
@@ -269,6 +270,20 @@
               <h4><span class="moon"></span>Лунная аналитика</h4>
               <div id="vkInsight"></div>
               <div id="vkProjection"></div>
+              <section id="strategy">
+                <div class="vk-line">
+                  <h4>Стратегия группы</h4>
+                  <button id="lunaEdit" data-icon="settings" aria-haspopup="dialog">Настроить</button>
+                </div>
+                <div id="lunaFocus"></div>
+                <div id="lunaGrowth"></div>
+                <div id="lunaAdvice"></div>
+                <div id="lunaTrial" role="status"></div>
+                <details id="lunaHistory">
+                  <summary>Память Луны и точность прогнозов</summary>
+                  <div id="lunaLearned"></div>
+                </details>
+              </section>
               <details id="plan"><summary>Рекомендации и план на неделю</summary><div id="planBody"></div></details>
             </section>
             <div class="vk-line period">
@@ -315,6 +330,25 @@
         </div>
       </div>
     </section>
+  </dialog>
+  <dialog id="lunaDialog" aria-labelledby="lunaTitle">
+    <div class="dialog-head"><h2 id="lunaTitle">Память Луны</h2><button id="lunaClose" data-icon="close" aria-label="Закрыть настройки Луны"></button></div>
+    <p id="lunaName"></p>
+    <form id="lunaForm" autocomplete="off">
+      <label for="lunaGoal">Цель группы</label>
+      <select id="lunaGoal">
+        <option value="growth">Прирост подписчиков</option>
+        <option value="reach">Охват</option>
+        <option value="engagement">Вовлечённость</option>
+      </select>
+      <label for="lunaTopic">Тематика</label>
+      <input id="lunaTopic" maxlength="80" placeholder="Определять автоматически">
+      <label for="lunaNotes">Мои заметки</label>
+      <textarea id="lunaNotes" maxlength="500" placeholder="Например, что уже пробовали"></textarea>
+      <p>Заметки видны только в памяти этой группы и не участвуют в расчётах. Они хранятся на компьютере без шифрования. Не указывайте пароли и ключи.</p>
+      <div id="lunaError" role="alert"></div>
+      <button id="lunaSave" type="submit">Сохранить</button>
+    </form>
   </dialog>
   <dialog id="comparison" aria-labelledby="compareTitle">
     <div class="dialog-head"><h2 id="compareTitle">Сравнение групп</h2><button id="closeCompare" data-icon="close" aria-label="Закрыть сравнение"></button></div>
