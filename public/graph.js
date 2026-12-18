@@ -169,153 +169,6 @@ function core() {
   ctx.fillText('TENMIREIKA',0,r*.5);
 }
 
-let overviewActive = false;
-for (const button of [$('overview'), $('rings')]) {
-  button.onclick = () => {
-    overviewActive = button === $('overview');
-    $('overview').setAttribute('aria-pressed', String(overviewActive));
-    $('rings').setAttribute('aria-pressed', String(!overviewActive));
-    $('nucleus').hidden = !overviewActive;
-    home();
-  };
-}
-
-// A small separate canvas keeps the map and its hit targets still while the core rotates.
-const nucleus = $('nucleus');
-const motion = matchMedia('(prefers-reduced-motion: reduce)');
-let animation, lastTick = 0;
-seed = 759;
-const particles = Array.from({length: 730}, () => {
-  const z = random()*2-1;
-  const r = Math.cbrt(random());
-  return {angle: random()*tau, y:z*r, orbit:Math.sqrt(1-z*z)*r, light:random()};
-});
-function animateCore(time) {
-  animation = null;
-  if (!overviewActive || !nucleus.clientWidth || document.hidden) return;
-  if (!motion.matches) animation = requestAnimationFrame(animateCore);
-  if (time && time-lastTick < 40) return;
-  lastTick = time || 0;
-  const c = nucleus.getContext('2d');
-  const size = nucleus.width/2;
-  c.clearRect(0,0,size*2,size*2);
-  const phase = motion.matches ? 0 : lastTick*.00019;
-  for (const p of particles) {
-    const x = Math.sin(p.angle+phase)*p.orbit, z = Math.cos(p.angle+phase)*p.orbit;
-    const y = p.y*.94 + z*.32;
-    const light = (z+1)*.5;
-    c.globalAlpha = .15+light*.57+p.light*.25;
-    c.fillStyle = p.light > .65 ? '#dcfff9' : '#3ce5c7';
-    c.beginPath();
-    c.arc(size*(1+x*.94),size*(1+y*.94),size*(.009+.016*light+.008*p.light),0,tau);
-    c.fill();
-  }
-}
-function refreshCore() {
-  cancelAnimationFrame(animation);
-  animateCore();
-}
-motion.addEventListener('change', refreshCore);
-document.addEventListener('visibilitychange', refreshCore);
-
-const shortcuts = [
-  ['Команда',5], ['Цвет',2], ['API',6], ['Агенты',1], ['Метрики',3], ['Облако',5],
-  ['Бренд',4], ['Бюджет',3], ['Рынок',4], ['Наброски',0], ['Цитаты',7], ['Курсы',0],
-  ['Архив',5], ['Музыка',2], ['Карты',4], ['Цели',7], ['Стиль общения',1], ['Интересы',3]
-];
-function overviewLinks(section) {
-  const a = step*section.index, node = polar(a,radius*.45);
-  line(0,0,...node,'#7cbbbe72',.85);
-  for (let j = 0; j < section.topics.length; j++) {
-    const angle = a + (j-2.5)*.045;
-    const length = (.54 + random()*.24)*radius;
-    const tip = polar(angle,length);
-    const origin = j%3 === 0 ? node : polar(angle,.09*radius);
-    line(...origin,...tip,'#80a1b137');
-    circle(...tip,radius*.005,'#a4b9c68a');
-    const t = .14+random()*.78;
-    const x = origin[0]+(tip[0]-origin[0])*t, y = origin[1]+(tip[1]-origin[1])*t;
-    glow(x,y,radius*.025,'#2bf6ca','68');
-    circle(x,y,radius*.0046,'#68f3d9ba');
-    targets.push({x:tip[0],y:tip[1],r:radius*.016,section,topic:section.topics[j]});
-  }
-}
-function overviewNode(section) {
-  const {name,index,color} = section;
-  const active = section === (hovered || selected);
-  const a = step*index;
-  const [x,y] = polar(a,radius*.45);
-  const [u,v] = polar(a,radius*.90);
-  const dot = radius*.03;
-  const [topic,type] = shortcuts[index];
-  const size = radius*.085;
-  glyph(u,v,size,active ? color : '#829eb5',type);
-  targets.push({x:u,y:v,r:size,section,topic});
-  if (radius >= 245) {
-    const caption = topic === 'Стиль общения' ? 'Стиль' : topic;
-    ctx.font = Math.min(12,radius*.031)+'px monospace';
-    ctx.textAlign = 'center';
-    const w = ctx.measureText(caption).width + 10, h = radius*.052;
-    ctx.fillStyle = '#0c1c29';
-    ctx.strokeStyle = '#294050';
-    ctx.lineWidth = .8;
-    ctx.beginPath();
-    ctx.roundRect(u-w/2,v+size*.7,w,h,4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = active ? color : '#a1b9cc';
-    ctx.fillText(caption,u,v+size*.7+h/2);
-    targets.push({x:u,y:v+size*.7+h/2,rx:w/2,ry:h/2,section,topic});
-  }
-  glow(x,y,dot*3.4,color,active ? '72' : '32');
-  circle(x,y,dot*1.35,'#081622');
-  circle(x,y,dot*1.35,color+'9c',.85);
-  circle(x,y,dot,color);
-  targets.push({x,y,r:Math.max(dot*1.85,11),section});
-
-  const vertical = Math.abs(Math.sin(a)) < .1;
-  const tx = x + (vertical ? 0 : Math.sign(x)*dot*1.95);
-  const ty = y + (vertical ? Math.sign(y)*dot*2.35 : y*.085);
-  ctx.font = radius < 245 ? '10px Arial' : Math.min(15,radius*.039)+'px monospace';
-  ctx.textAlign = vertical ? 'center' : x>0 ? 'left' : 'right';
-  const w = Math.min(ctx.measureText(name).width, radius*.264);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#06111aee';
-  ctx.strokeText(name,tx,ty,w);
-  ctx.fillStyle = active ? '#fff' : '#c6d6e2';
-  ctx.fillText(name,tx,ty,w);
-  targets.push({x:tx+(vertical ? 0 : Math.sign(x)*w/2),y:ty,rx:w/2+2,ry:9,section});
-}
-function drawOverview() {
-  const diameter = radius*.32*scale;
-  nucleus.style.width = diameter+'px';
-  nucleus.style.transform = 'translate(-50%, -50%) translate('+offsetX+'px,'+offsetY+'px)';
-  const pixels = Math.round(diameter*Math.min(2,devicePixelRatio));
-  if (nucleus.width !== pixels || !animation) {
-    nucleus.width = nucleus.height = pixels;
-    refreshCore();
-  }
-  glow(0,0,radius*.36,'#16e6c6','1e');
-  ctx.textBaseline = 'middle';
-  const focus = hovered || selected;
-  for (const section of sections) {
-    ctx.globalAlpha = focus && section !== focus ? .39 : 1;
-    overviewLinks(section);
-  }
-  ctx.globalAlpha = 1;
-  if (focus) {
-    for (const i of focus.related) {
-      line(...polar(step*focus.index,radius*.45),...polar(step*i,radius*.45),focus.color+'b0',1.25);
-    }
-  }
-  for (const section of sections) {
-    ctx.globalAlpha = focus && section !== focus && !focus.related.includes(section.index) ? .52 : 1;
-    overviewNode(section);
-  }
-  // Match labels before any branch tips underneath.
-  targets.reverse();
-}
-
 function drawRings() {
   background();
   sections.forEach(s => {
@@ -351,8 +204,7 @@ function draw() {
   ctx.save();
   ctx.translate(width/2 + offsetX,height/2 + offsetY);
   ctx.scale(scale,scale);
-  if (overviewActive) drawOverview();
-  else drawRings();
+  drawRings();
   ctx.restore();
   $('percent').textContent = Math.round(scale*100)+'%';
   $('percent').ariaLabel = 'Масштаб ' + $('percent').textContent + '. Сбросить до 100%';
@@ -380,7 +232,6 @@ function hit(x,y) {
   const match = targets.find(t => t.r ? Math.hypot(t.x-X,t.y-Y) < t.r :
     Math.abs(t.x-X)<t.rx && Math.abs(t.y-Y)<t.ry);
   if (match) return match;
-  if (overviewActive) return;
   const angle = (Math.atan2(X,-Y)+tau)/step;
   if (r>.3 && r<.62 && Math.abs(angle-Math.round(angle))<.43) {
     const section = sections[Math.round(angle)%sections.length];

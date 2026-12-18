@@ -177,14 +177,10 @@ def check_luna(page):
         page.click('#backGroups')
         expect(page.locator('#graph')).to_be_visible()
         page.set_viewport_size({'width': 1366, 'height': 820})
-        page.click('#rings')
         page.click('#search')
         page.fill('#filter', 'ВКонтакте')
         page.press('#filter', 'Enter')
-        expect(page.locator('#rings')).to_have_attribute('aria-pressed','true')
         page.wait_for_function('() => new Set(targets.map(t=>t.section)).size === 18 && selected === vkSection')
-        page.click('#overview')
-        expect(page.locator('#nucleus')).to_be_visible()
         expect(page.locator('#groupGrid button')).to_have_count(100)
         assert page.evaluate('''() => {
             const circles = Array.from(document.querySelectorAll('#groupGrid button'));
@@ -217,7 +213,7 @@ def check_luna(page):
         page.locator('#groupRows button').last.click()
         expect(page.locator('#vkName')).to_have_text('Группа 100')
         page.click('#vkShow')
-        expect(page.locator('#overview')).to_have_attribute('aria-pressed','true')
+        expect(page.locator('#graph')).to_be_visible()
         expect(page.locator('#count')).to_have_text('18 разделов')
         page.fill('#query', 'Черновик')
         page.click('#expand')
@@ -232,7 +228,7 @@ def check_luna(page):
 
 
 def check_columns(page):
-    expect(page.locator('#rings')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#layouts, #overview, #nucleus')).to_have_count(0)
     for width in [921, 1024, 1366]:
         page.set_viewport_size({'width': width, 'height': 768})
         for selector in ('#communities', '#graph', '#query'):
@@ -350,18 +346,17 @@ def check_map(page):
         const graph = document.getElementById('graph');
         return graph.width === graph.clientWidth;
     }""")
-    page.click('#overview')
-    page.wait_for_function('() => overviewActive && targets.some(t => t.r > radius*.08)')
+    page.wait_for_function('() => !frame && targets.length > 0')
     assert page.evaluate('''() => sections.every(section => {
         const [x,y] = polar(section.index*step, radius*.45);
-        const [u,v] = polar(section.index*step, radius*.90);
         return hit(width/2+x,height/2+y)?.section === section &&
-               hit(width/2+u,height/2+v)?.section === section;
+            section.topics.every((topic, j) => {
+                const [u,v] = polar(section.index*step + (j-2.5)*iconStep, .975*radius);
+                const target = hit(width/2+u,height/2+v);
+                return target?.section === section && target.topic === topic;
+            });
     })''')
-    page.click('#rings')
-    expect(page.locator('#nucleus')).to_be_hidden()
     rect = page.locator('#graph').bounding_box()
-    page.wait_for_function('() => !overviewActive && !targets.some(t => t.r > radius*.08)')
     page.mouse.click(rect['x'] + rect['width']/2, rect['y'] + rect['height']*.30)
     assert 'Проекты' in page.inner_text('#scope')
     page.click('#discuss')
