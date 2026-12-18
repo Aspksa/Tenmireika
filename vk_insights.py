@@ -48,10 +48,18 @@ def publications(items, gid, members):
         fmt = ('Видео' if 'video' in kinds else 'Фото' if 'photo' in kinds
                else 'Другое' if kinds else 'Текст')
         text = item.get('text')
+        text = text.strip() if isinstance(text,str) else ''
+        first = text.split('\n',1)[0].strip()
+        headline = ('Вопрос' if '?' in first else 'С числом' if re.match(r'^\d',first)
+                    else 'Отдельная строка' if '\n' in text and len(first)<=100 else 'Без заголовка')
         tags = [label for label, pattern in luna.TOPICS.items()
                 if isinstance(text, str) and re.search(pattern, text.lower())]
         post = {'id': pid, 'day': when.date().isoformat(), 'hour': when.hour, 'time': when.strftime('%H:%M'),
-                'weekday': when.weekday(), 'format': fmt, 'topics': tags}
+                'weekday': when.weekday(), 'format': fmt, 'topics': tags,
+                'length': 'До 200 знаков' if len(text)<200 else '200–799 знаков' if len(text)<800 else 'От 800 знаков',
+                'headline': headline, 'slot': f'{when.hour//4*4:02}–{when.hour//4*4+3:02} ч',
+                'emoji': 'Есть' if re.search(r'[\U0001f300-\U0001faff\u2600-\u27bf]',text) else 'Нет',
+                'hashtags': 'Есть' if re.search(r'(?<!\w)#\w+',text) else 'Нет'}
         for field in ('views', 'likes', 'comments', 'reposts'):
             source = item.get(field)
             post[field] = number(source.get('count')) if isinstance(source, dict) else None

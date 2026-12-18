@@ -296,6 +296,53 @@ def check_dashboard(page):
         page.click('#closePrefs')
 
 
+def check_lab(page):
+    from tests.test_dashboard import dashboard_vk
+    with running_server() as url, patch('vk_community.request_vk', side_effect=dashboard_vk):
+        def action(name, **kwargs):
+            result = page.request.post(url+'/api/vk', headers={'Origin':url},data=dict(action=name,**kwargs))
+            assert result.ok
+            return result.json()
+
+        action('connect',key='g1')
+        action('wall',id=1,userKey='temp-key')
+        action('statistics',id=1,userKey='temp-key')
+        page.goto(url)
+        page.locator('#groupRows button').first.click()
+        page.click('#openLab')
+        expect(page.locator('#labState')).to_have_text('Ручной режим')
+        page.click('#labRun')
+        expect(page.locator('#labMain')).to_contain_text('Сегодня',timeout=10000)
+        page.click('[data-view="content"]')
+        expect(page.locator('#labMain')).to_contain_text('Длина текста')
+        page.click('[data-view="models"]')
+        page.select_option('#labMain select','engagement')
+        expect(page.locator('#labMain')).to_contain_text('365')
+        page.click('[data-view="experiments"]')
+        expect(page.locator('#labMain')).to_contain_text('Пар с разным ER')
+        page.click('[data-view="system"]')
+        expect(page.locator('#labMain')).to_contain_text('Журнал')
+        page.click('#labSwitch')
+        expect(page.locator('#labSwitch')).to_have_text('Остановить')
+        page.click('#labAccess summary')
+        page.fill('#labKey','temp-key')
+        page.click('#labKeyForm button:first-of-type')
+        expect(page.locator('#labRevoke')).to_be_visible()
+        expect(page.locator('#labKey')).to_have_value('')
+        page.click('#labRevoke')
+        expect(page.locator('#labRevoke')).to_be_hidden()
+        assert 'temp-key' not in str(action('labStatus',id=1))
+        page.click('#labSwitch')
+        expect(page.locator('#labSwitch')).to_have_text('Включить автопилот')
+        assert not action('labStatus',id=1)['key']
+        page.set_viewport_size({'width':350,'height':750})
+        for tab in ('system','strategy','models','experiments','content'):
+            page.click(f'[data-view="{tab}"]')
+            assert page.locator('#lab').evaluate('(el)=>el.scrollWidth<=el.clientWidth+1'),tab
+        page.click('#labClose')
+        page.click('#closePrefs')
+
+
 def check_columns(page):
     expect(page.locator('#layouts, #overview, #nucleus')).to_have_count(0)
     for width in [921, 1024, 1366]:
@@ -485,6 +532,8 @@ if __name__ == '__main__':
         check_persona_vk(page)
         check_luna(page)
         check_dashboard(page)
+        page.set_viewport_size({'width':1366, 'height':820})
+        check_lab(page)
         assert not errors, errors
         browser.close()
         print('OK')

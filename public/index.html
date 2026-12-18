@@ -14,6 +14,8 @@
   <script defer src="manager.js"></script>
   <script defer src="dashboard.js"></script>
   <script defer src="vk.js"></script>
+  <script defer src="lab.js"></script>
+  <link rel="stylesheet" href="lab.css">
   <link rel="stylesheet" href="vk.css">
 </head>
 <body>
@@ -247,6 +249,7 @@
           </div>
         </form>
         <div id="vkGroup" hidden>
+          <button id="openLab" data-icon="network" aria-haspopup="dialog">Центр обучения Луны<span>→</span></button>
           <div class="report-tools">
             <button id="vkStar" aria-pressed="false"></button>
             <button id="vkExcel" data-icon="download">Excel</button>
@@ -329,6 +332,38 @@
           </div>
         </div>
       </div>
+    </section>
+  </dialog>
+  <dialog id="lab" aria-labelledby="labTitle">
+    <div class="dialog-head">
+      <div class="lab-title"><span class="moon"></span><div><h2 id="labTitle">Центр обучения Луны</h2><small id="labName"></small></div></div>
+      <button id="labClose" data-icon="close" aria-label="Закрыть центр обучения"></button>
+    </div>
+    <p id="labError" role="alert" hidden></p>
+    <section id="labBody" hidden>
+      <div class="lab-banner">
+        <div><strong id="labState" role="status"></strong><p id="labWhen"></p></div>
+        <div class="lab-actions">
+          <button id="labRun" data-icon="refresh">Обучить сейчас</button>
+          <button id="labSwitch"></button>
+        </div>
+      </div>
+      <details id="labAccess">
+        <summary id="labAccessTitle">Доступ к данным</summary>
+        <p>Автопилот использует ключ сообщества для замеров и анализа аудитории. Для стены, комментариев и статистики нужен пользовательский ключ ВК с соответствующими правами. Он останется в памяти сервера для этой группы до остановки автопилота, удаления ключа или перезапуска сервера.</p>
+        <form id="labKeyForm" autocomplete="off">
+          <input type="password" id="labKey" maxlength="8192" required autocomplete="new-password" placeholder="Ключ пользователя ВК" aria-label="Ключ ВК для автопилота">
+          <button>Подключить</button>
+          <button id="labRevoke" type="button">Удалить ключ</button>
+        </form>
+      </details>
+      <nav id="labTabs" aria-label="Центр обучения">
+        <button data-view="strategy">Стратегия</button><button data-view="models">Прогнозы</button>
+        <button data-view="content">Публикации</button><button data-view="experiments">Гипотезы</button>
+        <button data-view="system">Система</button>
+      </nav>
+      <div id="labMetrics"></div>
+      <div id="labMain"></div>
     </section>
   </dialog>
   <dialog id="lunaDialog" aria-labelledby="lunaTitle">

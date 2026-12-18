@@ -6,12 +6,13 @@ from collections import Counter
 from datetime import datetime, time, timedelta
 from http.client import HTTPException
 from threading import Event, Lock
-from time import sleep
+from time import sleep, monotonic
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import luna
 import vk_insights
+from luna_worker import Worker
 from project_settings import protect_secret, read_secret, write_private
 
 
@@ -24,7 +25,15 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+_rate_lock = Lock()
+_next_request = 0.0
+
+
 def request_vk(method, key, **params):
+    global _next_request
+    with _rate_lock:
+        sleep(max(0, _next_request-monotonic()))
+        _next_request = monotonic()+.4
     payload = urlencode(dict(params, access_token=key, v='5.199')).encode()
     request = Request('https://api.vk.com/method/' + method, payload)
     try:
@@ -66,7 +75,7 @@ def token(value):
     return value.strip()
 
 
-def member_sample(key, gid):
+def member_sample(key, gid, cancelled=None):
     members = request_vk('groups.getMembers', key, group_id=gid, count=1000, sort='id_asc')
     if not isinstance(members, dict) or not isinstance(members.get('items'), list):
         raise VKError('ВК не вернул список участников.')
@@ -74,6 +83,8 @@ def member_sample(key, gid):
     ids = list(dict.fromkeys(str(uid) for uid in ids if type(uid) is int and uid > 0))
     if not ids:
         raise VKError('Нет доступных участников для анализа.')
+    if cancelled and cancelled():
+        return
     people = request_vk('users.get', key, user_ids=','.join(ids),
                         fields='sex,bdate,country,last_seen,city,interests,activities,music,books,movies,games')
     if not isinstance(people, list):
@@ -96,16 +107,17 @@ def stats(key, gid):
     return periods
 
 
-def wall_sample(key, gid, members):
+def wall_sample(key, gid, members, cancelled=None):
     response = request_vk('wall.get', key, owner_id=-gid, filter='owner', count=30)
     if not isinstance(response, dict) or not isinstance(response.get('items'), list):
         raise VKError('Не удалось получить публикации группы.')
     posts = vk_insights.publications(response['items'], gid, members)
     if not posts:
         raise VKError('Нет доступных публикаций сообщества.')
+    if cancelled and cancelled():
+        return
     warnings = []
     try:
-        sleep(.36)
         reach = request_vk('stats.getPostReach', key, owner_id=-gid,
                            post_ids=','.join(str(p['id']) for p in posts))
         if not isinstance(reach, list):
@@ -118,8 +130,9 @@ def wall_sample(key, gid, members):
         warnings.append('Охваты постов недоступны. Проверьте право на статистику.')
     tone = Counter()
     for post in [p for p in posts if p['comments']][:3]:
+        if cancelled and cancelled():
+            return
         try:
-            sleep(.36)
             result = request_vk('wall.getComments', key, owner_id=-gid, post_id=post['id'],
                                 count=100, sort='desc')
             if not isinstance(result, dict) or not isinstance(result.get('items'), list):
@@ -145,6 +158,7 @@ class Community:
         self.wake = Event()
         self.stopped = Event()
         self.failures = set()
+        self.worker = Worker(self)
         if path.exists():
             try:
                 data = json.loads(path.read_text(encoding='utf-8'))
@@ -182,7 +196,7 @@ class Community:
     def _summary(self, selected=None):
         items = [dict(group, observed=stamp) for group, _, stamp in self.groups.values()]
         return {'groups': items, 'limit': self.LIMIT, 'readError': self.warning,
-                'daily': self.daily, 'failed': sorted(self.failures),
+                'daily': self.daily, 'autopilot': len(self.worker.enabled), 'failed': sorted(self.failures),
                 'group': selected or next((v[0] for v in self.groups.values()), None)}
 
     def state(self):
@@ -207,7 +221,7 @@ class Community:
             with self.lock:
                 if not self.daily or self.stopped.is_set():
                     break
-                if self.groups.get(gid) is not entry or entry[2] == luna.today().isoformat():
+                if gid in self.worker.enabled or self.groups.get(gid) is not entry or entry[2] == luna.today().isoformat():
                     continue
             try:
                 # A slow VK response must not block other groups or revive a removed key.
@@ -225,11 +239,20 @@ class Community:
                 break
 
     def schedule(self):
+        next_daily = 0
         while not self.stopped.is_set():
             self.wake.clear()
-            if self.daily:
-                self.collect_due()
-            self.wake.wait(3600)
+            try:
+                if self.daily and monotonic() >= next_daily:
+                    self.collect_due()
+                    next_daily = monotonic()+3600
+                elif not self.daily:
+                    next_daily = 0
+                self.worker.tick()
+                self.worker.error = ''
+            except (OSError, sqlite3.Error, ValueError, TypeError, KeyError, ArithmeticError):
+                self.worker.error = 'Сбой планировщика. Повтор через 15 секунд.'
+            self.wake.wait(15)
 
     def comparison(self):
         rows = []
@@ -251,6 +274,8 @@ class Community:
         with self.lock:
             if self.warning:
                 raise VKError('Файл подключения ВК не читается. Проверьте резервную копию и учётную запись.')
+            if action == 'labPulse':
+                return self.worker.summary()
             if action == 'state':
                 return dict(self._summary(), flagged=self.analytics.flagged())
             if action == 'schedule':
@@ -279,6 +304,8 @@ class Community:
             if gid not in self.groups:
                 raise VKError('Выберите подключённую группу.')
             group, key, _ = self.groups[gid]
+            if action in ('labStatus','labKey','labSwitch','labRun'):
+                return self.worker.handle(gid,data)
             if action in ('lunaSave','lunaStart','lunaCancel'):
                 try:
                     return self._report(group, data)
@@ -289,6 +316,7 @@ class Community:
             if action == 'disconnect':
                 self._save({i: value for i, value in self.groups.items() if i != gid})
                 self.failures.discard(gid)
+                self.worker.clear(gid)
                 self.analytics.forget(gid)
                 return self._summary()
             if action == 'refresh':

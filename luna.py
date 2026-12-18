@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from statistics import mean
 
 import luna_manager
+import luna_store
 
 MSK = timezone(timedelta(hours=3))
 TOPICS = {
@@ -173,6 +174,7 @@ class Analytics:
                 community INTEGER, day TEXT, category TEXT, payload TEXT NOT NULL,
                 PRIMARY KEY (community, day, category))""")
             luna_manager.initialize(db)
+            luna_store.initialize(db)
 
     def record(self, group_id, category, rows):
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -275,3 +277,4 @@ class Analytics:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('DELETE FROM observations WHERE community=?', (group_id,))
             luna_manager.forget(db,group_id)
+            luna_store.forget(db,group_id)

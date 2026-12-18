@@ -490,17 +490,17 @@ prefs.addEventListener('close', () => {
 });
 initializeChat();
 async function syncDaily() {
-  if (!serverMode || !vk.daily || document.hidden || saving || bulkRunning || $('vkAuto').disabled) return;
+  if (!serverMode || !(vk.daily || vk.autopilot) || $('lab').open || document.hidden || saving || bulkRunning || $('vkAuto').disabled) return;
   try {
     const next = await api('vk', {action:'state'});
-    if (saving || bulkRunning || !vk.daily || $('vkAuto').disabled) return;
+    if (saving || bulkRunning || $('lab').open || $('vkAuto').disabled) return;
     const previous = currentGroup();
     const statusChanged = vk.failed?.includes(groupId) !== next.failed?.includes(groupId);
     vk = next;
     renderGroups();
     if (prefs.open && !$('vkForm').hidden) {
       vkList();
-      if (previous && currentGroup() && (statusChanged || previous.observed !== currentGroup().observed)) {
+      if (previous && currentGroup() && (statusChanged || previous.members !== currentGroup().members || previous.observed !== currentGroup().observed)) {
         $('memberCount').textContent = vkNumber(currentGroup().members);
         $('vkStatus').textContent = 'ID ' + groupId + (currentGroup().observed ? ' · Замер ' + vkDate(currentGroup().observed) : '');
         readReport(groupId);

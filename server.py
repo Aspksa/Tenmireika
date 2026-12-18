@@ -30,8 +30,9 @@ ASSETS = {
     'index.html': 'text/html; charset=utf-8',
     'logo.svg': 'image/svg+xml',
     'style.css': 'text/css; charset=utf-8',
+    'lab.css': 'text/css; charset=utf-8',
     'vk.css': 'text/css; charset=utf-8',
-    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'chat', 'settings', 'vk', 'dashboard', 'manager')},
+    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'chat', 'settings', 'vk', 'dashboard', 'manager', 'lab')},
 }
 
 

@@ -152,6 +152,39 @@ function sector(section) {
   targets.push({x:cx, y:ty, rx:length/2+6, ry:12, section});
 }
 
+let orbitTask, orbitTimer, orbitFrame;
+const quietOrbit = matchMedia('(prefers-reduced-motion: reduce)');
+function updateOrbit(pulse) {
+  const last = pulse.last;
+  const fresh = last && Date.now()/1000-last.stamp < 20;
+  const task = pulse.current || (fresh ? last : null);
+  clearTimeout(orbitTimer);
+  if (!task) {
+    const previous = orbitTask;
+    orbitTask = null;
+    if (previous) render();
+    return;
+  }
+  orbitTask = {running:!!pulse.current, signal:task.signal, error:task.status==='error',
+    section:['wall','audience','stats','members'].includes(task.kind) ? 4 : 3};
+  if (!pulse.current) orbitTimer = setTimeout(()=>updateOrbit({}),Math.max(1,(last.stamp+20)*1000-Date.now()));
+  render();
+}
+function drawLearning() {
+  const color = orbitTask.error ? '#ffae86' : orbitTask.signal ? '#74fada' : '#b4a1ff';
+  const phase = quietOrbit.matches ? .6 : performance.now()%1900/1900;
+  for (const index of [vkSection.index,orbitTask.section]) {
+    const [x,y] = polar(index*step,radius*.45);
+    line(0,0,x,y,color+'90',1.2);
+    glow(x,y,radius*.15,color,'44');
+    const t = index===vkSection.index ? 1-phase : phase;
+    circle(x*t,y*t,2.4,color);
+  }
+  if (!orbitFrame && !quietOrbit.matches && !document.hidden && canvas.clientWidth) {
+    orbitFrame = setTimeout(()=>{ orbitFrame = null; if (orbitTask) render(); },90);
+  }
+}
+
 function core() {
   const r = radius * .153;
   glow(0,0,r*1.8,'#26ffca','20');
@@ -166,7 +199,9 @@ function core() {
   ctx.font = 'bold '+ r*.162 +'px monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#cafaf0';
-  ctx.fillText('TENMIREIKA',0,r*.5);
+  const status = !orbitTask ? 'TENMIREIKA' : orbitTask.running ? (orbitTask.section===4 ? 'СБОР' : 'ОБУЧЕНИЕ') :
+    orbitTask.error ? 'ОШИБКА' : orbitTask.signal ? 'СВЯЗЬ' : 'ОБНОВЛЕНО';
+  ctx.fillText(status,0,r*.5);
 }
 
 function drawRings() {
@@ -192,6 +227,7 @@ function drawRings() {
     sector(s);
   });
   ctx.globalAlpha = 1;
+  if (orbitTask) drawLearning();
   core();
 }
 
