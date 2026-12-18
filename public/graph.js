@@ -134,8 +134,8 @@ function sector(section) {
     }
   }
   const [tx,ty] = polar(a, radius * (outer+.064));
-  const font = Math.max(9,Math.min(14,radius*.031, width*.024+1));
-  ctx.font = 'bold ' + font + 'px "Courier New", monospace';
+  const font = Math.max(10,Math.min(15,radius*.038));
+  ctx.font = 'bold ' + font + 'px Arial, sans-serif';
   ctx.textAlign = Math.abs(Math.sin(a)) < .15 ? 'center' : tx>0 ? 'left' : 'right';
   ctx.textBaseline = 'middle';
   const label = section.name.toUpperCase();
@@ -355,6 +355,7 @@ function draw() {
   else drawRings();
   ctx.restore();
   $('percent').textContent = Math.round(scale*100)+'%';
+  $('percent').ariaLabel = 'Масштаб ' + $('percent').textContent + '. Сбросить до 100%';
 }
 function render() {
   if (!frame) frame = requestAnimationFrame(draw);
@@ -393,8 +394,10 @@ function choose(section) {
   $('view').classList.toggle('selected', !!section);
   $('configureSection').lastChild.textContent = section === vkSection ? 'Группы' : 'Настроить';
   $('configureSection').hidden = section !== personalitySection && section !== vkSection;
-  $('discuss').innerHTML = icon('chat');
-  $('discuss').append('Обсудить' + (section ? ' · '+section.name : ''));
+  $('sectionInfo').querySelector('span').textContent = section?.name || '';
+  $('sectionInfo').style.color = section?.color || '';
+  $('sectionInfo').title = 'Посмотреть темы и связи';
+  $('configureSection').ariaLabel = section === vkSection ? 'Группы ВК' : 'Настроить личность';
   $('scope').querySelector('span').textContent = section?.name || 'Вся карта';
   clearHover();
   render();

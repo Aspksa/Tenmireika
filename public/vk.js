@@ -8,12 +8,6 @@ const metrics = {
   visitors:'Посетители', views:'Просмотры', mobile_views:'Мобильные просмотры', likes:'Отметки «Нравится»',
   comments:'Комментарии', copies:'Репосты', hidden:'Скрытия', subscribed:'Вступления', unsubscribed:'Выходы'
 };
-function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text != null) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
 function vkNote(id, text = '') {
   $(id).hidden = !text;
   $(id).textContent = text;
@@ -416,6 +410,8 @@ function renderGroups() {
   $('groupFilter').hidden = !count;
   $('addGroup').hidden = count >= vk.limit;
   $('groupEmpty').hidden = !!count;
+  $('groupHint').hidden = !count;
+  grid.hidden = !count;
   $('groupHint').textContent = summary;
   grid.replaceChildren();
   rows.replaceChildren();
@@ -446,7 +442,7 @@ function renderGroups() {
     grid.append(dot);
     rows.append(row);
   }
-  if (!filter) {
+  if (count && !filter) {
     const slots = Math.min(vk.limit,Math.max(28,count));
     for (let i=count; i<slots; i++) grid.append(element('span'));
   }

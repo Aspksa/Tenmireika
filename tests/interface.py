@@ -39,6 +39,13 @@ def check_cloud(page):
         page.click('#scope')
         page.get_by_text('Дизайн', exact=True).click()
         page.fill('#query', 'Проверка')
+        page.set_input_files('#file', {
+            'name': 'wrong.png', 'mimeType': 'image/png', 'buffer': b'invalid'
+        })
+        page.click('#send')
+        expect(page.locator('#notice')).to_contain_text('Удалите')
+        completion.assert_not_called()
+        page.click('#remove')
         page.click('#send')
         expect(page.locator('#messages')).to_contain_text('Ответ модели')
         assert 'Дизайн' in completion.call_args.args[2][0]['content']
@@ -75,6 +82,13 @@ def check_settings(page):
         page.click('#savePrefs')
         expect(page.locator('#preferences')).not_to_be_visible()
         page.fill('#query', 'Проверка')
+        page.set_input_files('#file', {
+            'name': 'wrong.png', 'mimeType': 'image/png', 'buffer': b'invalid'
+        })
+        page.click('#send')
+        expect(page.locator('#notice')).to_contain_text('Удалите')
+        completion.assert_not_called()
+        page.click('#remove')
         page.click('#send')
         expect(page.locator('#messages')).to_contain_text('Готово')
         assert completion.call_args.args[:2] == ('sample-secret', 'provider/model-b')
@@ -275,6 +289,54 @@ def check_chat(page):
     expect(page.locator('#messages')).to_contain_text('Дизайн')
 
 
+def check_search_and_drafts(page):
+    page.click('#new')
+    page.click('#search')
+    page.fill('#filter', 'И')
+    expect(page.locator('#results')).to_contain_text('Иконки · Дизайн')
+    expect(page.locator('#results')).to_contain_text('Интерфейсы · Дизайн')
+    page.fill('#filter', 'ВК')
+    expect(page.locator('#results button').first).to_have_text('ВК')
+    page.press('#filter', 'Enter')
+    page.click('#sectionInfo')
+    expect(page.locator('#topicList li')).to_have_count(6)
+    expect(page.locator('#sectionIdea')).to_contain_text('публикаций')
+    page.locator('#relatedSections button').last.click()
+    expect(page.locator('#scope')).to_contain_text('Аналитика')
+
+    page.fill('#query', 'Черновик <b>текст</b>')
+    page.set_input_files('#file', {
+        'name': 'draft.txt', 'mimeType': 'text/plain', 'buffer': b'private-content SQL'
+    })
+    page.click('#discuss')
+    expect(page.locator('#messages')).to_contain_text('Отчёты')
+    expect(page.locator('#messages')).not_to_contain_text('draft.txt')
+    expect(page.locator('#query')).to_have_value('Черновик <b>текст</b>')
+    expect(page.locator('#attachment')).to_contain_text('draft.txt')
+    page.click('#send')
+    expect(page.locator('#messages')).to_contain_text('draft.txt')
+    expect(page.locator('#attachment')).to_be_hidden()
+    page.click('#new')
+    page.click('#history')
+    expect(page.locator('#exportChat')).to_be_hidden()
+    page.fill('#filter', 'абвгд123')
+    expect(page.locator('#results')).to_have_text('Ничего не найдено')
+    page.fill('#filter', 'ОТЧЕТЫ')
+    expect(page.locator('#results mark').first).to_have_text('Отчёты')
+    page.press('#filter', 'Enter')
+    expect(page.locator('.answer.found')).to_contain_text('Отчёты')
+    page.click('#history')
+    page.fill('#filter', 'черновик <b>')
+    expect(page.locator('#results mark')).to_have_text('Черновик <b>')
+    expect(page.locator('#results b')).to_have_count(0)
+    with page.expect_download() as download:
+        page.click('#exportChat')
+    transcript = download.value.path().read_text(encoding='utf-8-sig')
+    assert 'Отчёты' in transcript and 'draft.txt' in transcript
+    assert 'private-content' not in transcript
+    page.click('#close')
+
+
 def check_map(page):
     page.click('#plus')
     page.get_by_text('120%').wait_for()
@@ -308,6 +370,18 @@ def check_map(page):
 
 def check_mobile(page):
     page.click('#new')
+    page.set_viewport_size({'width': 320, 'height': 640})
+    page.click('#search')
+    page.fill('#filter', 'Личность')
+    page.press('#filter', 'Enter')
+    assert page.evaluate('''() => ['.atlas header', '#selection'].every(selector => {
+        const node = document.querySelector(selector);
+        return node.scrollWidth <= node.clientWidth;
+    })''')
+    page.click('#sectionInfo')
+    page.keyboard.press('Escape')
+    expect(page.locator('#sectionInfo')).to_be_visible()
+    page.click('#clear')
     page.set_viewport_size({'width': 390, 'height': 844})
     page.click('#vkOrbit')
     expect(page.locator('#communities')).to_be_visible()
@@ -337,6 +411,7 @@ if __name__ == '__main__':
             expect(page.locator('#mode')).to_have_text('Локально')
             check_columns(page)
             check_chat(page)
+            check_search_and_drafts(page)
             check_map(page)
             check_mobile(page)
         page.set_viewport_size({'width': 1366, 'height': 768})

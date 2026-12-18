@@ -38,6 +38,25 @@
           <div id="groupGrid" aria-label="Круги сообществ"></div>
           <div id="groupRows"></div>
           <div id="groupEmpty">
+            <svg class="community-art" viewBox="0 0 240 158" aria-hidden="true">
+              <defs>
+                <radialGradient id="aura"><stop stop-color="#418dff" stop-opacity=".28"/><stop offset="1" stop-color="#418dff" stop-opacity="0"/></radialGradient>
+                <linearGradient id="sky" x2="0.85" y2="1"><stop stop-color="#59bfff"/><stop offset="1" stop-color="#2965ee"/></linearGradient>
+              </defs>
+              <ellipse cx="120" cy="79" rx="120" ry="78" fill="url(#aura)"/>
+              <g fill="none" stroke="#528fd0" stroke-opacity=".48">
+                <circle cx="120" cy="79" r="52" stroke-dasharray="2 5"/>
+                <circle cx="120" cy="79" r="70" stroke-opacity=".18"/>
+                <ellipse cx="120" cy="79" rx="101" ry="35" transform="rotate(-20 120 79)"/>
+                <ellipse cx="120" cy="79" rx="101" ry="35" transform="rotate(20 120 79)" stroke-opacity=".24"/>
+              </g>
+              <g fill="#72bfff"><circle cx="40" cy="68" r="4"/><circle cx="194" cy="29" r="3"/><circle cx="171" cy="89" r="3"/></g>
+              <g fill="#65efce"><circle cx="73" cy="101" r="3"/><circle cx="196" cy="129" r="4"/></g>
+              <rect x="88" y="47" width="64" height="64" rx="21" fill="url(#sky)"/>
+              <g fill="none" stroke="white" stroke-width="3" stroke-linecap="round">
+                <circle cx="114" cy="73" r="6"/><path d="M102 91c0-13 24-13 24 0M126 67a6 6 0 0 1 0 12M130 83q7 2 7 8"/>
+              </g>
+            </svg>
             <h3>Подключите группу ВК</h3>
             <p>Добавьте ключ сообщества, чтобы следить за числом подписчиков и изучать их интересы.</p>
           </div>
@@ -66,7 +85,8 @@
         <canvas id="nucleus" aria-hidden="true" hidden></canvas>
         <div id="tooltip" hidden></div>
         <div id="selection" hidden>
-          <button id="discuss" data-icon="chat"></button>
+          <button id="sectionInfo" data-icon="layers" aria-haspopup="dialog"><span></span></button>
+          <button id="discuss" data-icon="chat">Обсудить</button>
           <button id="configureSection" data-icon="settings" hidden>Настроить</button>
           <button id="clear" data-icon="close" aria-label="Снять выделение"></button>
         </div>
@@ -122,10 +142,23 @@
       </section>
     </aside>
   </main>
-  <dialog>
-    <div class="dialog-head"><h2></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
+  <dialog id="picker" aria-labelledby="pickerTitle">
+    <div class="dialog-head"><h2 id="pickerTitle"></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
     <input id="filter" type="search" placeholder="Найти раздел или тему" aria-label="Поиск">
     <div id="results"></div>
+    <button id="exportChat" data-icon="download" hidden>Скачать текущий чат (.txt)</button>
+  </dialog>
+  <dialog id="details" aria-labelledby="sectionName">
+    <div class="dialog-head">
+      <h2 id="sectionName"></h2>
+      <button id="closeDetails" data-icon="close" aria-label="Закрыть"></button>
+    </div>
+    <h3>Темы раздела</h3>
+    <ul id="topicList"></ul>
+    <h3>Идея для проекта</h3>
+    <p id="sectionIdea"></p>
+    <h3>Связанные разделы</h3>
+    <div class="links" id="relatedSections"></div>
   </dialog>
   <dialog id="preferences" aria-labelledby="prefTitle">
     <div class="dialog-head">

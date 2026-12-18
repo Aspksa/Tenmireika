@@ -73,11 +73,10 @@ h2 { font-size: 18px; letter-spacing: -.4px }
 @media(max-width:380px) {
   .sidebar header button { min-width: 30px }
 }
-@media(max-height:540px) {
+@media(max-height:540px) and (max-width:920px) {
   #layouts { left: 6px; transform: none; top: 66px }
   #layouts button { padding: 0 6px }
   #layouts svg, main .status { display: none }
-  #selection { top: auto; bottom: 8px; left: 6px; transform: none }
 }
 #view { flex: 1; position: relative; overflow: hidden; background: radial-gradient(ellipse at center, #0a1925 0%, #06111b 45%, #050b13 85%) }
 #graph { width: 100%; height: 100%; position: absolute; touch-action: none; cursor: grab; outline-offset: -2px }
@@ -96,9 +95,14 @@ h2 { font-size: 18px; letter-spacing: -.4px }
 .zoom svg { width: 18px }
 #tooltip, #selection { position: absolute; font-size: 13px }
 #tooltip { pointer-events: none; padding: 10px 13px; max-width: 80% }
-#selection { top: 16px; left: 50%; transform: translateX(-50%); padding: 2px; max-width: 95% }
+#selection { top: 16px; left: 50%; transform: translateX(-50%); padding: 4px; max-width: 96%; gap: 3px; white-space: nowrap; box-shadow: 0 6px 26px #0006 }
+#selection svg { width: 16px }
+#sectionInfo { padding: 0 10px; background: #ffffff09; gap: 7px; font-weight: bold }
+#sectionInfo:hover { background: #ffffff14 }
+#sectionInfo span { overflow: hidden; text-overflow: ellipsis }
+#configureSection { padding: 0 6px }
 #discuss { color: var(--mint); padding: 0 10px; white-space: nowrap }
-#discuss svg { width: 16px }
+
 #feed { min-height: 0; flex: 1; overflow: auto; display: flex; flex-direction: column; padding: 0 var(--pad); scrollbar-width: thin; scrollbar-color: #283341 transparent }
 #welcome { width: 100%; max-width: 365px; margin: auto; padding: 12px 0 24px; text-align: center }
 #orb { display: block; margin: 0 auto 9px; width: 140px; height: 140px; filter: drop-shadow(0 0 20px #31e4d32b) }
@@ -142,6 +146,24 @@ dialog::backdrop { background: #020711aa; backdrop-filter: blur(5px) }
 #results { max-height: 50vh; overflow-y: auto; scrollbar-width: thin }
 #results button { padding: 8px 10px; width: 100%; height: auto; min-height: 41px; color: #cdd9e9; justify-content: start; text-align: left; overflow-wrap: anywhere }
 #results p { color: var(--secondary); margin: 15px 0 }
+#results .history-row { flex-direction: column; align-items: flex-start; gap: 5px; line-height: 1.4; padding: 12px }
+.history-row + .history-row { border-top: 1px solid var(--line) }
+.history-row strong { color: #eef5ff; font-size: 15px }
+.history-row span { color: #b7c8db; font-size: 14px }
+.history-row small { color: var(--secondary) }
+.history-row[aria-current] small, #exportChat { color: var(--mint) }
+#exportChat { width: 100%; margin-top: 14px; background: #143033; font-size: 14px; height: 42px }
+#exportChat:hover { background: #1d4145 }
+#exportChat svg { width: 17px }
+mark { background: #ffe193; color: #141d26; border-radius: 2px }
+.message.found { outline: 1px solid #ffe193; outline-offset: 5px; border-radius: 10px }
+#details { padding: 22px; background: linear-gradient(145deg, #102232, #0b121e 65%) }
+#sectionName { color: var(--accent); font-size: 23px }
+#details h3 { margin-top: 22px; font-size: 13px; letter-spacing: .3px; color: var(--secondary) }
+#topicList { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; margin: 12px 0; padding: 0 }
+#topicList li { font-size: 14px; padding: 7px 10px; border-radius: 8px; background: #ffffff0d }
+#sectionIdea { margin-top: 12px; padding-left: 14px; border-left: 2px solid var(--accent); line-height: 1.55 }
+#details .links button { min-height: 38px }
 .node-color { flex: none }
 .mobile, .wide .sidebar { display: none }
 .wide { grid-template-columns: 1fr }
@@ -244,7 +266,13 @@ button:disabled, textarea:disabled { opacity: .6; cursor: wait }
 .vkActions button { border: 1px solid #2a3848; padding: 0 9px; font-size: 13px; color: #a9d2ff }
 @media(max-width: 430px) {
   #prefTabs button { font-size: 13px }
-  #discuss, #configureSection { padding: 0 5px; gap: 4px; font-size: 12px }
+  #discuss, #sectionInfo { padding: 0 5px; gap: 4px; font-size: 12px }
+  #configureSection { font-size: 0; gap: 0 }
+  #selection { gap: 0 }
+  .atlas header { padding: 0 8px; gap: 2px }
+  .atlas h1 { font-size: 17px }
+  .atlas header img { width: 30px }
+  #showChat { padding: 0 5px; gap: 4px }
   #personaForm .provider { display: none }
 }
 #vkReplace { font-size: 14px; color: #a9d2ff }

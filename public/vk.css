@@ -110,7 +110,9 @@
 #groupRows button > span:last-child { white-space: nowrap; color: var(--mint); font: 13px monospace }
 #groupRows button[aria-current=true] { background: #143036 }
 #groupRows p { text-align: center; margin: 16px 0 }
-#groupEmpty { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 24px }
+#groupScroll:has(#groupEmpty:not([hidden])) { display: flex; flex-direction: column }
+#groupEmpty { margin: auto; max-width: 300px; padding: 12px 4px 44px; text-align: center }
+.community-art { width: min(100%, 240px); height: clamp(100px, 21vh, 158px); margin: 0 auto 20px }
 #groupEmpty h3 { font-size: 18px; letter-spacing: -.3px }
 #groupEmpty p { font-size: 14px; color: #98acbf; margin-top: 10px; line-height: 1.6 }
 #addGroup { min-height: 42px; border-radius: 9px; background: var(--mint); color: #052922; font-size: 14px; font-weight: bold }

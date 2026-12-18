@@ -25,7 +25,7 @@ document.querySelectorAll('#suggestions button').forEach(button => {
   button.onclick = () => send(button.textContent);
 });
 
-const dialog = document.querySelector('dialog');
+const dialog = $('picker');
 const mobile = matchMedia('(max-width:920px)');
 mobile.addEventListener('change', () => {
   delete main.dataset.panel;
@@ -137,53 +137,77 @@ function buttonFor(text, action, section) {
   button.onclick = action;
   return button;
 }
-function openList(title, searchable, fill) {
-  dialog.querySelector('h2').textContent = title;
+function openList(title, placeholder, fill, emptyText = 'Ничего не найдено') {
+  $('pickerTitle').textContent = title;
+  $('exportChat').hidden = true;
   const filter = $('filter');
-  filter.hidden = !searchable;
+  const results = $('results');
+  filter.placeholder = placeholder;
   filter.value = '';
   filter.oninput = () => {
-    $('results').replaceChildren();
-    fill(normalize(filter.value.trim()));
-    if (!$('results').childElementCount) {
-      const empty = document.createElement('p');
-      empty.textContent = searchable ? 'Ничего не найдено' : 'Здесь появятся ваши диалоги';
-      $('results').append(empty);
+    const term = normalize(filter.value.trim());
+    results.replaceChildren();
+    fill(term);
+    if (!results.childElementCount) {
+      results.append(element('p', term ? 'Ничего не найдено' : emptyText));
     }
-    $('results').scrollTop = 0;
+    results.scrollTop = 0;
   };
   filter.oninput();
   dialog.showModal();
-  if (searchable) filter.focus();
+  filter.focus();
+}
+function selectResult(section) {
+  home();
+  choose(section);
+  dialog.close();
 }
 function browse(search) {
-  openList(search ? 'Поиск по карте' : 'Контекст чата', true, term => {
-    if (!term) $('results').append(buttonFor('Вся карта', () => {
-      choose(null);
-      home();
-      dialog.close();
-    }));
-    sections.forEach(section => {
-      const topic = section.topics.find(t => normalize(t).includes(term));
-      const byName = normalize(section.name).includes(term);
-      if (!topic && !byName) return;
-      const title = byName ? section.name : topic+' · '+section.name;
-      $('results').append(buttonFor(title, () => {
-        home();
-        choose(section);
-        dialog.close();
-      }, section));
-    });
+  openList(search ? 'Поиск по карте' : 'Контекст чата', 'Найти раздел или тему', term => {
+    if (!term) $('results').append(buttonFor('Вся карта', () => selectResult(null)));
+    const matches = [];
+    for (const section of sections) {
+      for (const name of [section.name, ...section.topics]) {
+        const value = normalize(name);
+        if (!term && name !== section.name) continue;
+        if (!value.includes(term)) continue;
+        const rank = value === term ? 0 : value.startsWith(term) ? 1 : 2;
+        matches.push({section, name, rank});
+      }
+    }
+    for (const {section, name} of matches.sort((a,b) => a.rank - b.rank)) {
+      const title = name === section.name ? name : name + ' · ' + section.name;
+      $('results').append(buttonFor(title, () => selectResult(section), section));
+    }
   });
 }
+$('sectionInfo').onclick = () => {
+  $('sectionName').textContent = selected.name;
+  $('details').style.setProperty('--accent', selected.color);
+  $('topicList').replaceChildren(...selected.topics.map(topic => element('li', topic)));
+  $('sectionIdea').textContent = selected.idea;
+  $('relatedSections').replaceChildren(...selected.related.map(index => {
+    const section = sections[index];
+    return buttonFor(section.name, () => {
+      $('details').close();
+      home();
+      choose(section);
+    }, section);
+  }));
+  $('details').showModal();
+};
+$('closeDetails').onclick = () => $('details').close();
 $('search').onclick = () => browse(true);
 $('scope').onclick = () => browse(false);
 $('close').onclick = () => dialog.close();
-dialog.onclick = e => {
-  const box = dialog.getBoundingClientRect();
-  if (e.target === dialog && (e.clientX < box.left || e.clientX > box.right ||
-      e.clientY < box.top || e.clientY > box.bottom)) dialog.close();
-};
+for (const modal of [dialog, $('details')]) {
+  modal.onclick = e => {
+    if (e.target !== modal) return;
+    const box = modal.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right ||
+        e.clientY < box.top || e.clientY > box.bottom) modal.close();
+  };
+}
 $('filter').onkeydown = e => {
   if (e.key === 'Enter') {
     e.preventDefault();
@@ -191,13 +215,13 @@ $('filter').onkeydown = e => {
   }
 };
 document.addEventListener('keydown', e => {
-  if (dialog.open || $('preferences').open) return;
+  if (document.querySelector('dialog[open]')) return;
   if (e.key === 'Escape') {
     if (main.classList.contains('wide')) expand();
     else if (main.dataset.panel) $('back').click();
     else choose(null);
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
     e.preventDefault();
     browse(true);
   }
@@ -299,17 +323,23 @@ function mapContext() {
     '. Связи — ' + section.related.map(i => sections[i].name).join(', ')
   )].join('\n');
 }
-async function send(text) {
+async function send(text, fromComposer = false) {
   if (busy) return;
-  if (!text && !attachment) return query.focus();
-  const question = {role:'question',text:[text,attachment?.name].filter(Boolean).join('\n')};
+  // Quick questions never consume the pending draft or its file.
+  const file = fromComposer ? attachment : null;
+  if (fromComposer && !$('attachment').hidden && !file) {
+    notice('Удалите неподходящий файл или выберите другой.');
+    return;
+  }
+  if (!text && !file) return query.focus();
+  const question = {role:'question',text:[text,file?.name].filter(Boolean).join('\n')};
   const scope = selected?.index;
-  const cloud = !!cloudModel && !attachment;
+  const cloud = !!cloudModel && !file;
   const turn = {id:current?.id, question:question.text, scope, cloud};
   if (cloud) {
     turn.context = mapContext();
   } else {
-    const local = reply(text, attachment);
+    const local = reply(text, file);
     turn.answer = local.text;
     turn.links = local.links.map(section => section.index);
   }
@@ -328,7 +358,10 @@ async function send(text) {
     } catch (error) {
       displayChat();
       notice(error.message);
-      if (!query.value) query.value = text;
+      if (!fromComposer && !query.value && $('attachment').hidden) {
+        query.value = text;
+        query.oninput();
+      }
       return;
     } finally {
       setBusy(false);
@@ -339,12 +372,12 @@ async function send(text) {
   current.messages.push(question, {role:'answer', text:result.answer, links:result.links, sender:result.sender || persona.name});
   current.scope = scope;
   save();
-  clearDraft();
+  if (fromComposer) clearDraft();
   displayChat();
 }
 $('composer').onsubmit = e => {
   e.preventDefault();
-  send(query.value.trim());
+  send(query.value.trim(), true);
 };
 query.oninput = () => {
   query.style.height = 'auto';
@@ -364,17 +397,65 @@ $('new').onclick = () => {
   displayChat();
   query.focus();
 };
-$('history').onclick = () => openList('История чатов', false, () => {
-  chats.forEach(chat => $('results').append(buttonFor(chat.title, () => {
+function openHistoryChat(chat, index) {
+  if (current !== chat) {
     current = chat;
     clearDraft();
-    choose(sections[current.scope] || null);
-    displayChat();
-    dialog.close();
-  })));
-});
+    notice('');
+    choose(sections[chat.scope] || null);
+  }
+  displayChat();
+  dialog.close();
+  if (index >= 0) {
+    const match = $('messages').children[index];
+    match.classList.add('found');
+    match.scrollIntoView({block:'center'});
+  }
+}
+function historyRow(chat, term) {
+  const index = term ? chat.messages.findIndex(m => normalize(m.text).includes(term)) : -1;
+  if (term && index < 0) return;
+  const button = buttonFor('', () => openHistoryChat(chat, index));
+  button.className = 'history-row';
+  if (chat === current) button.setAttribute('aria-current', 'true');
+  button.append(element('strong', chat.title));
+  if (term) {
+    const text = chat.messages[index].text;
+    const start = normalize(text).indexOf(term);
+    const end = start + term.length;
+    const before = text.slice(0, start);
+    const after = text.slice(end);
+    const snippet = element('span');
+    snippet.append(before.length > 35 ? '… ' + before.slice(-35).replace(/^\S+\s/, '') : before,
+      element('mark', text.slice(start, end)),
+      after.length > 55 ? after.slice(0, 55).replace(/\s\S+$/, '') + '…' : after);
+    button.append(snippet);
+  }
+  const scope = sections[chat.scope]?.name || 'Вся карта';
+  button.append(element('small', (chat === current ? 'Текущий · ' : '') + scope));
+  $('results').append(button);
+}
+$('history').onclick = () => {
+  openList('История чатов', 'Поиск по вопросам и ответам', term => {
+    chats.forEach(chat => historyRow(chat, term));
+  }, 'Здесь появятся ваши диалоги');
+  $('exportChat').hidden = !current;
+};
+$('exportChat').onclick = () => {
+  const transcript = current.messages.map(message => {
+    const author = message.role === 'question' ? 'Вы' : message.sender || 'Tenmireika';
+    const links = message.links?.map(i => sections[i].name).join(', ');
+    return author + '\n' + message.text + (links ? '\nРазделы: ' + links : '');
+  }).join('\n\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\uFEFF', transcript], {type:'text/plain;charset=utf-8'}));
+  link.download = 'Tenmireika-' + new Date().toISOString().slice(0,10) + '.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
 $('attach').onclick = () => $('file').click();
 $('remove').onclick = () => {
+  if (!attachment && !$('attachment').hidden) notice('');
   attachment = null;
   $('file').value = '';
   $('attachment').hidden = true;
@@ -382,6 +463,7 @@ $('remove').onclick = () => {
 $('file').onchange = async () => {
   const file = $('file').files[0];
   if (!file) return;
+  notice('');
   attachment = null;
   $('attachment').hidden = false;
   const label = $('attachment').querySelector('span');
