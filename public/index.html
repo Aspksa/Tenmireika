@@ -11,6 +11,7 @@
   <script defer src="graph.js"></script>
   <script defer src="chat.js"></script>
   <script defer src="settings.js"></script>
+  <script defer src="dashboard.js"></script>
   <script defer src="vk.js"></script>
   <link rel="stylesheet" href="vk.css">
 </head>
@@ -34,6 +35,7 @@
             <h2><i></i>Сообщества</h2>
             <button id="manageGroups" data-icon="settings" aria-label="Управление группами"></button>
           </div>
+          <button id="groupAlerts" hidden></button>
           <p id="groupHint" role="status"></p>
           <div id="groupGrid" aria-label="Круги сообществ"></div>
           <div id="groupRows"></div>
@@ -218,11 +220,12 @@
         <div class="vk-line"><strong>Группы <span id="vkCount"></span></strong>
           <button type="button" id="vkAdd" data-icon="plus">Добавить</button>
         </div>
+        <button id="compareGroups" data-icon="layers">Сравнить группы</button>
         <input id="vkSearch" type="search" placeholder="Название или ID" aria-label="Поиск групп">
         <div id="vkList" aria-label="Мои группы"></div>
         <button id="vkAll" data-icon="refresh">Обновить все</button>
         <label id="autoLabel"><input type="checkbox" id="vkAuto"> Ежедневный замер</label>
-        <p id="autoInfo" hidden>Только число участников, пока открыта страница.</p>
+        <p id="autoInfo" hidden>Сервер обновляет число участников даже при закрытой вкладке.</p>
         <p id="vkProgress" role="status" hidden></p>
       </aside>
       <div class="vk-panel">
@@ -243,6 +246,13 @@
           </div>
         </form>
         <div id="vkGroup" hidden>
+          <div class="report-tools">
+            <button id="vkStar" aria-pressed="false"></button>
+            <button id="vkExcel" data-icon="download">Excel</button>
+            <button id="vkPrint">PDF</button>
+            <button id="vkFull" data-icon="expand" aria-label="На весь экран" aria-pressed="false"></button>
+          </div>
+          <div id="vkAlerts" role="status" hidden></div>
           <div id="vkMetrics">
             <div>Участники<strong id="memberCount"></strong></div>
             <div>Изменение<strong id="vkGrowth">—</strong></div>
@@ -252,11 +262,14 @@
             <button id="vkRefresh" data-icon="refresh">Обновить</button>
             <button id="vkUnread">Проверить диалоги</button>
             <button id="vkSample">Анализ подписчиков</button>
+            <button id="goWall">Публикации</button>
           </div>
           <div id="vkReport">
             <section class="luna">
               <h4><span class="moon"></span>Лунная аналитика</h4>
               <div id="vkInsight"></div>
+              <div id="vkProjection"></div>
+              <details id="plan"><summary>Рекомендации и план на неделю</summary><div id="planBody"></div></details>
             </section>
             <div class="vk-line period">
               <select aria-label="Метрика" id="vkMetric"></select>
@@ -266,6 +279,12 @@
             </div>
             <div id="vkChart"></div>
             <div id="vkSummary"></div>
+            <details class="report-block" id="calendarBlock"><summary>Календарь показателей</summary>
+              <div id="calendar"></div>
+            </details>
+            <details class="report-block" id="digestBlock"><summary>Сводка за сутки и неделю</summary>
+              <div id="digests"></div>
+            </details>
             <details id="vkAdvanced">
               <summary>Углублённая статистика ВК</summary>
               <p>Для охватов, посещений и реакций нужен пользовательский ключ ВК с правом на статистику группы. Он используется для одного запроса и не сохраняется.</p>
@@ -273,6 +292,15 @@
                 <input type="password" id="vkStatsKey" placeholder="Ключ пользователя ВК" aria-label="Ключ пользователя ВК для статистики" autocomplete="new-password" maxlength="8192" required>
                 <button class="primary">Загрузить 90 дней</button>
               </form>
+            </details>
+            <details class="report-block" id="wallPanel">
+              <summary>Публикации и комментарии</summary>
+              <p>До 30 записей со стены и до 100 комментариев к каждой из трёх последних записей с обсуждениями. Нужен ключ пользователя с доступом к стене. Охваты требуют права на статистику. Ключ используется только для этой загрузки.</p>
+              <form id="wallForm" autocomplete="off">
+                <input type="password" id="wallKey" placeholder="Ключ пользователя ВК" aria-label="Ключ ВК для публикаций" autocomplete="new-password" maxlength="8192" required>
+                <button class="primary">Загрузить посты</button>
+              </form>
+              <div id="wallStats"></div>
             </details>
             <section id="vkAudience">
               <h4>Аудитория и интересы</h4>
@@ -287,6 +315,20 @@
         </div>
       </div>
     </section>
+  </dialog>
+  <dialog id="comparison" aria-labelledby="compareTitle">
+    <div class="dialog-head"><h2 id="compareTitle">Сравнение групп</h2><button id="closeCompare" data-icon="close" aria-label="Закрыть сравнение"></button></div>
+    <div class="compare-filter">
+      <input type="search" id="compareQuery" placeholder="Название или ID" aria-label="Поиск в сравнении">
+      <select id="sortGroups" aria-label="Сортировка">
+        <option value="er">По ER</option><option value="members">По участникам</option>
+        <option value="growth">По приросту</option><option value="reach">По охвату</option><option value="name">По названию</option>
+      </select>
+      <label><input id="starsOnly" type="checkbox"> Избранное</label>
+    </div>
+    <div id="compareSummary"></div>
+    <div id="compareRows"></div>
+    <p>Прирост за 7 суток и сумма охватов за 7 полных дней. ER — среднее по последней выборке постов. Дата под ER указывает на свежесть выборки. Суммы по группам могут включать одного человека несколько раз.</p>
   </dialog>
   <div id="toast" role="status" hidden></div>
 </body>

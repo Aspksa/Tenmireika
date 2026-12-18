@@ -37,14 +37,45 @@ def audience(profiles):
     """Count once per topic per profile. Never persist free text or rare buckets."""
     topics, cities = Counter(), Counter()
     seen = set()
+    demographics = {key: Counter() for key in ('ages', 'sexes', 'countries', 'activity')}
+    now = today()
+    blocked = set()
     filled = matched = located = 0
     for person in profiles:
-        if not isinstance(person, dict) or person.get('deactivated') or person.get('is_closed'):
+        if not isinstance(person, dict):
             continue
         uid = person.get('id')
         if type(uid) is not int or uid in seen:
             continue
+        if person.get('deactivated') == 'banned':
+            blocked.add(uid)
+        if person.get('deactivated') or person.get('is_closed'):
+            continue
         seen.add(uid)
+        country = person.get('country')
+        if isinstance(country, dict) and isinstance(country.get('title'), str):
+            demographics['countries'][country['title'][:60]] += 1
+        sex = person.get('sex')
+        if type(sex) is int and sex in (1, 2):
+            demographics['sexes']['Женщины' if sex == 1 else 'Мужчины'] += 1
+        try:
+            born = datetime.strptime(str(person.get('bdate')), '%d.%m.%Y').date()
+            age = now.year - born.year - ((now.month, now.day) < (born.month, born.day))
+            if 0 < age <= 110:
+                label = next(name for cap, name in [(17,'До 18'), (24,'18–24'), (34,'25–34'),
+                                                     (44,'35–44'), (54,'45–54'), (110,'55+')] if age <= cap)
+                demographics['ages'][label] += 1
+        except ValueError:
+            pass
+        seen_info = person.get('last_seen')
+        if isinstance(seen_info, dict) and type(seen_info.get('time')) is int and seen_info['time'] > 0:
+            try:
+                days = (now - datetime.fromtimestamp(seen_info['time'], MSK).date()).days
+                if days >= 0:
+                    label = 'За 30 дней' if days < 30 else 'Раньше'
+                    demographics['activity'][label] += 1
+            except (ValueError, OverflowError, OSError):
+                pass
         city = person.get('city')
         if isinstance(city, dict) and isinstance(city.get('title'), str):
             cities[city['title'][:60]] += 1
@@ -65,7 +96,10 @@ def audience(profiles):
         return [{'name': name, 'count': count} for name, count in counts.most_common(10) if count >= 5]
 
     return {'sample': len(seen), 'filled': filled, 'matched': matched, 'located': located,
-            'topics': common(topics), 'cities': common(cities)}
+            'topics': common(topics), 'cities': common(cities),
+            'blocked': len(blocked) if len(blocked) >= 5 else None,
+            'demographics': {k: {'total': sum(v.values()), 'items': common(v)}
+                             for k, v in demographics.items()}}
 
 
 def normalize_stats(periods, end):
@@ -142,16 +176,42 @@ class Analytics:
             db.executemany('INSERT OR REPLACE INTO observations VALUES(?,?,?,?)',
                            [(group_id, day, category, json.dumps(row)) for day, row in rows.items()])
 
-    def report(self, group_id):
-        history, samples = {}, []
+    def daily_enabled(self, enabled=None):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('CREATE TABLE IF NOT EXISTS schedule (id INTEGER PRIMARY KEY, enabled INTEGER)')
+            if enabled is not None:
+                db.execute('INSERT OR REPLACE INTO schedule VALUES(1, ?)', (enabled,))
+            row = db.execute('SELECT enabled FROM schedule WHERE id=1').fetchone()
+            return bool(row and row[0])
+
+    def flagged(self):
+        import vk_insights
+        start = (today() - timedelta(days=8)).isoformat()
+        groups = {}
+        with closing(sqlite3.connect(self.path)) as db:
+            rows = db.execute('''SELECT community, day, payload FROM observations
+                                 WHERE day>=? AND category IN ('members','stats')''', (start,))
+            for gid, day, payload in rows:
+                groups.setdefault(gid, {}).setdefault(day, {}).update(json.loads(payload))
+        return [gid for gid, history in groups.items() if vk_insights.signals(history)]
+
+    def records(self, group_id):
+        history, samples, wall = {}, [], {}
         with closing(sqlite3.connect(self.path)) as db:
             rows = db.execute('''SELECT day, category, payload FROM observations
                                  WHERE community=? ORDER BY day''', (group_id,))
             for day, category, payload in rows:
-                if category == 'audience':
+                if category == 'wall':
+                    wall = {'day': day, **json.loads(payload)}
+                elif category == 'audience':
                     samples.append({'day': day, **json.loads(payload)})
                 else:
                     history.setdefault(day, {}).update(json.loads(payload))
+        return history, samples[-2:], wall
+
+    def report(self, group_id):
+        import vk_insights
+        history, samples, wall = self.records(group_id)
         models = {}
         for metric in ('members', 'reach', 'visitors'):
             series = [(day, row[metric]) for day, row in history.items() if metric in row]
@@ -159,7 +219,10 @@ class Analytics:
             if model:
                 models[metric] = model
         return {'daily': [{'day': day, **row} for day, row in history.items()],
-                'samples': samples[-2:], 'models': models, 'today': today().isoformat()}
+                'samples': samples, 'models': models, 'wall': wall,
+                'diagnostics': vk_insights.diagnostics(history),
+                'projections': vk_insights.projections(history), 'alerts': vk_insights.signals(history),
+                'digests': [vk_insights.digest(history, n) for n in (1, 7)], 'today': today().isoformat()}
 
     def forget(self, group_id):
         with closing(sqlite3.connect(self.path)) as db, db:

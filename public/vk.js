@@ -54,6 +54,12 @@ function renderVk(adding = false) {
   $('vkStatus').textContent = group ? 'ID ' + group.id + (group.observed ? ' · Замер ' + vkDate(group.observed) : '') : 'Не подключено';
   $('memberCount').textContent = vkNumber(group?.members);
   $('unreadCount').textContent = $('vkGrowth').textContent = '—';
+  $('wallKey').value = '';
+  $('wallPanel').open = false;
+  $('vkAlerts').hidden = true;
+  $('compareGroups').hidden = !vk.groups.length;
+  $('vkAuto').checked = !!vk.daily;
+  drawStar();
   $('vkStatsKey').value = '';
   $('vkAdvanced').open = false;
   $('vkStorage').textContent = preferences.windows ? 'Windows зашифрует ключ для вашей учётной записи.' :
@@ -78,7 +84,9 @@ async function readReport(id) {
   const ticket = ++reportRequest;
   try {
     const report = await api('vk', {action:'report', id});
-    if (ticket === reportRequest && id === groupId) showReport(report);
+    if (ticket === reportRequest && id === groupId) {
+      showReport(report, vkReport ? $('vkMetric').value : 'members');
+    }
   } catch (error) {
     if (ticket === reportRequest && id === groupId) vkNote('vkError', error.message);
   }
@@ -88,6 +96,10 @@ async function vkAction(action) {
   if (saving) return;
   const data = {action, id: groupId};
   if (action === 'connect') data.key = $('vkKey').value.trim();
+  if (action === 'wall') {
+    data.userKey = $('wallKey').value.trim();
+    $('wallKey').value = '';
+  }
   if (action === 'statistics') {
     data.userKey = $('vkStatsKey').value.trim();
     $('vkStatsKey').value = '';
@@ -101,12 +113,18 @@ async function vkAction(action) {
     const result = await api('vk', data);
     if (action === 'unread') {
       $('unreadCount').textContent = vkNumber(result.unread);
-    } else if (['statistics','audience'].includes(action)) {
+    } else if (['statistics','audience','wall'].includes(action)) {
       ++reportRequest;
       const preferred = ['reach','visitors','views','likes','subscribed'].find(key=>result.daily.some(row=>row[key]!=null));
       showReport(result, action === 'statistics' ? preferred : $('vkMetric').value);
       $('vkAdvanced').open = false;
+      if (action === 'audience') $('vkAudience').scrollIntoView({block:'nearest'});
+      if (action === 'wall') {
+        $('wallPanel').open = true;
+        $('wallStats').scrollIntoView({block:'nearest'});
+      }
     } else {
+      result.flagged = vk.flagged?.filter(id => result.groups.some(g=>g.id === id));
       vk = result;
       groupId = result.group?.id ?? null;
       $('groupQuery').value = '';
@@ -115,7 +133,7 @@ async function vkAction(action) {
     }
     vkNote('vkFeedback', {
       connect:'Группа подключена', disconnect:'Группа и её история удалены', refresh:'Замер сохранён',
-      statistics:'Статистика загружена', audience:'Анализ завершён', unread:'Счётчик обновлён'
+      wall:'Публикации загружены', statistics:'Статистика загружена', audience:'Анализ завершён', unread:'Счётчик обновлён'
     }[action]);
   } catch (error) {
     vkNote('vkFeedback');
@@ -129,12 +147,17 @@ async function vkAction(action) {
 
 function showReport(report, preferred = 'members') {
   vkReport = report;
+  const flagged = new Set(vk.flagged);
+  if (report.alerts.length) flagged.add(groupId);
+  else flagged.delete(groupId);
+  vk.flagged = [...flagged];
   $('vkReport').hidden = false;
   const keys = Object.keys(metrics).filter(key => key === 'members' || report.daily.some(day => day[key] != null));
   $('vkMetric').replaceChildren(...keys.map(k => new Option(metrics[k], k)));
   $('vkMetric').value = keys.includes(preferred) ? preferred : keys[0];
   drawReport();
   drawAudience(report.samples);
+  drawDashboard(report);
 }
 
 const dayNumber = day => Date.parse(day)/86400000;
@@ -152,6 +175,7 @@ function drawReport() {
     vkDate(counts[0].day) + ' – ' + vkDate(counts.at(-1).day);
   const series = metric === 'members' ? counts : rows.filter(row => row[metric] != null);
   drawSeries(series, metric);
+  drawCalendar(series, metric, today, period);
   const summary = $('vkSummary');
   summary.replaceChildren();
   const card = (label, value) => {
@@ -259,6 +283,7 @@ function drawSeries(series, key) {
   const axis = element('small');
   for (const row of [series[0], series.at(-1)]) axis.append(element('span', vkDate(row.day)+' · '+vkNumber(row[key])));
   root.append(svg,axis);
+  inspectChart(root, svg, series, key);
 }
 
 function drawAudience(samples) {
@@ -288,6 +313,7 @@ function drawAudience(samples) {
     }
     root.append(section);
   }
+  drawDemographics(root, data);
   const top = data.topics[0];
   if (top) {
     const prev = samples[0];
@@ -299,13 +325,9 @@ function drawAudience(samples) {
   }
 }
 
-const autoKey = 'tenmireika.vk.daily';
-function moscowDay() {
-  return new Date(Date.now()+3*3600000).toISOString().slice(0,10);
-}
-async function collectGroups(dueOnly) {
-  if (bulkRunning || saving || !serverMode || !vk.groups) return;
-  const ids = vk.groups.filter(g => !dueOnly || g.observed !== moscowDay()).map(g => g.id);
+async function collectGroups() {
+  if (bulkRunning || saving || !serverMode) return;
+  const ids = vk.groups.map(g => g.id);
   if (!ids.length) return;
   bulkRunning = true;
   stopBulk = false;
@@ -340,23 +362,23 @@ async function collectGroups(dueOnly) {
   vkNote('vkProgress','Обновлено '+(completed-failed.length)+' из '+ids.length+'.'+
     (failed.length ? ' Ошибки — '+failed.join(', ') : ''));
 }
-$('vkAuto').title = 'Пока открыта страница, раз в день обновлять только число участников всех групп';
-try { $('vkAuto').checked = localStorage.getItem(autoKey) === 'yes'; } catch {}
-$('vkAuto').onchange = () => {
-  try { localStorage.setItem(autoKey, $('vkAuto').checked ? 'yes' : 'no'); } catch {}
-  if ($('vkAuto').checked) collectGroups(true);
-  else stopBulk = true;
+$('vkAuto').onchange = async () => {
+  const box = $('vkAuto');
+  box.disabled = true;
+  try {
+    const result = await api('vk', {action:'schedule', enabled:box.checked});
+    vk.daily = result.daily;
+    vkNote('vkProgress',vk.daily ? 'Ежедневный сбор включён на сервере' : 'Сбор отключён');
+  } catch (error) {
+    box.checked = !!vk.daily;
+    vkNote('vkError', error.message);
+  } finally {
+    box.disabled = false;
+  }
 };
-function checkDaily() {
-  if ($('vkAuto').checked) collectGroups(true);
-}
-if (serverMode) {
-  setTimeout(checkDaily,3500);
-  setInterval(checkDaily,60*60*1000);
-}
 $('vkAll').onclick = () => {
   if (bulkRunning) stopBulk = true;
-  else collectGroups(false);
+  else collectGroups();
 };
 $('vkSearch').oninput = vkList;
 $('vkMetric').onchange = $('vkRange').onchange = drawReport;
@@ -406,6 +428,13 @@ function renderGroups() {
   const matches = vk.groups.filter(g => normalize(g.name+' '+g.id).includes(filter));
   const summary = filter ? 'Найдено групп — '+matches.length :
     count ? 'Выберите группу для анализа' : 'До 100 сообществ';
+  const alerts = new Set([...(vk.flagged || []), ...(vk.failed || [])]);
+  $('groupAlerts').hidden = !alerts.size;
+  $('groupAlerts').textContent = 'Предупреждения · ' + alerts.size + ' →';
+  $('groupAlerts').onclick = () => {
+    groupId = [...alerts][0];
+    openSettings('vk');
+  };
   $('groupCapacity').textContent = count+' / '+vk.limit;
   $('groupFilter').hidden = !count;
   $('addGroup').hidden = count >= vk.limit;
@@ -428,7 +457,7 @@ function renderGroups() {
     dot.onblur = dot.onpointerleave = () => $('groupHint').textContent = summary;
     const row = element('button');
     const label = element('span',group.name);
-    label.append(element('small','ID '+group.id));
+    label.append(element('small',(alerts.has(group.id) ? '⚠ ' : '')+'ID '+group.id));
     row.append(label,element('span',vkNumber(group.members)));
     for (const button of [dot,row]) {
       button.title = title;
@@ -456,3 +485,24 @@ prefs.addEventListener('close', () => {
   }
 });
 initializeChat();
+async function syncDaily() {
+  if (!serverMode || !vk.daily || document.hidden || saving || bulkRunning || $('vkAuto').disabled) return;
+  try {
+    const next = await api('vk', {action:'state'});
+    if (saving || bulkRunning || !vk.daily || $('vkAuto').disabled) return;
+    const previous = currentGroup();
+    const statusChanged = vk.failed?.includes(groupId) !== next.failed?.includes(groupId);
+    vk = next;
+    renderGroups();
+    if (prefs.open && !$('vkForm').hidden) {
+      vkList();
+      if (previous && currentGroup() && (statusChanged || previous.observed !== currentGroup().observed)) {
+        $('memberCount').textContent = vkNumber(currentGroup().members);
+        $('vkStatus').textContent = 'ID ' + groupId + (currentGroup().observed ? ' · Замер ' + vkDate(currentGroup().observed) : '');
+        readReport(groupId);
+      }
+    }
+  } catch (error) { vkNote('vkProgress', error.message); }
+}
+document.addEventListener('visibilitychange', syncDaily);
+setInterval(syncDaily, 60000);

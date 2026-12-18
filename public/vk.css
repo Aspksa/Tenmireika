@@ -129,3 +129,102 @@
   #communities { max-width: 500px; width: 100%; align-self: center }
 }
 #groupRows .vk-line { padding: 14px 6px 6px; font-size: 12px; color: var(--secondary) }
+
+/* VK analytics */
+#preferences.vk-wide { width: min(1120px,96vw) }
+#preferences.report-full { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0 }
+.report-full #vkForm { max-width: 1510px; margin-inline: auto }
+#vkForm #compareGroups { margin: 14px 0 0; width: 100%; color: var(--mint); background: #103034; border: 1px solid #285054 }
+.report-tools, #wallForm, .compare-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+#vkForm .report-tools button { background: #131f2e; border: 1px solid #26354a; color: #b6c8df }
+#vkForm #vkStar { margin-right: auto }
+#vkForm #vkStar[aria-pressed=true] { color: #ffd58a }
+#vkForm #vkAlerts { color: #ffd096; background: #36271d; line-height: 1.6; margin: 10px 0; padding: 12px; border-radius: 10px }
+#vkMetrics > div, #vkSummary > div, #compareSummary > div { background: linear-gradient(120deg,#132233,#101a29); border: 1px solid #233246 }
+#vkMetrics > div:first-child { background: linear-gradient(125deg,#113139,#102230); border-color: #235050 }
+#vkMetrics > div:first-child strong, .gain { color: var(--mint) }
+.loss, #vkForm p.loss { color: #ffaf8a }
+#vkProjection, #compareSummary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 12px }
+#vkProjection > div, #compareSummary > div { border-radius: 10px; padding: 12px; font-size: 12px; color: #a7b6cb; overflow-wrap: anywhere }
+#vkProjection > div { background: #918cff12; color: #b8b8e4 }
+#vkProjection strong, #compareSummary strong { display: block; margin-top: 6px; font-size: 18px; color: #f0f3ff }
+#vkProjection p { grid-column: 1/-1; margin: 0 0 8px }
+#plan { margin-top: 6px; color: #ccc2ff }
+#planBody ol { padding-left: 20px; font-size: 13px; line-height: 1.8 }
+#vkReport summary { cursor: pointer; font-size: 14px; color: #b4cee9; min-height: 24px; padding: 3px 0 }
+#vkReport summary:hover { color: white }
+#vkReport details[open] > summary { color: var(--mint); margin-bottom: 10px }
+.report-block, #vkReport #vkAdvanced { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; scroll-margin-top: 70px }
+#vkReport p { line-height: 1.55 }
+#vkReport output { font-size: 13px; color: var(--mint); display: block; margin: 6px 0 12px }
+#vkChart input { width: 100%; accent-color: var(--mint); margin: 12px 0 0 }
+#vkChart .hot { stroke: #f6ffff; stroke-width: 2; r: 5px }
+#vkChart svg { cursor: crosshair }
+.day-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; text-align: center }
+#vkForm .day-grid button { display: grid; height: 49px; padding: 5px 1px; min-width: 0; gap: 0; color: #e2eff7; background: #101927 }
+#vkForm .day-grid button small { width: 100%; font-size: 11px; color: #c9dfe9; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#wallKey, .compare-filter input[type=search], .compare-filter select { flex: 1; min-width: 130px; padding: 10px; border-radius: 8px; background: #101b2a; border: 1px solid #2e4056; font-size: 14px }
+#wallForm .primary { margin: 0 }
+#vkForm #wallStats h4 { margin: 18px 0 8px; font-size: 14px }
+.table-wrap { overflow: auto; margin: 12px 0; max-height: 365px; scrollbar-width: thin; scrollbar-color: #324761 #111d2b }
+.table-wrap table { width: 100%; border-collapse: collapse; white-space: nowrap; text-align: right; font: 13px/1.45 Arial,sans-serif; font-variant-numeric: tabular-nums }
+.table-wrap th, .table-wrap td { padding: 9px 10px; border-bottom: 1px solid var(--line) }
+.table-wrap th { background: #142031; color: #a5b7cd; position: sticky; top: 0; font-size: 12px }
+.table-wrap tr:hover { background: #152535 }
+.table-wrap tr > :first-child { text-align: left }
+.table-wrap a { color: var(--mint) }
+.heat-grid { display: grid; grid-template-columns: repeat(25,minmax(20px,1fr)); gap: 3px; align-items: center; text-align: center; padding-bottom: 5px }
+#vkForm .heat-grid button, .heat-grid span { background: #192333; min-width: 0; height: 23px; padding: 0; border-radius: 4px }
+#vkForm .heat-grid small { font-size: 11px }
+.heat-grid button:hover { outline: 1px solid white }
+#vkBreakdown > div { border-radius: 12px; padding: 14px; background: #101b29 }
+.distribution { width: 104px; height: 104px; margin: 16px auto; border-radius: 50%; display: grid; place-items: center }
+.distribution::before { content: ''; width: 68px; height: 68px; border-radius: 50%; background: #101b29 }
+#vkBreakdown i { width: 8px; height: 8px; border-radius: 50%; flex: none }
+#vkBreakdown i+span { flex: 1 }
+#comparison { width: min(920px,96vw); max-height: 94dvh }
+#comparison p, .compare-filter label { font-size: 13px; line-height: 1.55; color: #aab9cf }
+#comparison input { accent-color: var(--mint) }
+#compareSummary { grid-template-columns: repeat(4,minmax(0,1fr)) }
+#compareRows { max-height: 50dvh; overflow: auto; margin: 14px 0; scrollbar-width: thin }
+.compare-row { display: grid; grid-template-columns: 2fr repeat(4,1fr); align-items: center; width: 100%; min-width: 560px; gap: 9px; text-align: right; font-size: 14px; color: #d7e5f7; padding: 12px 6px; height: auto; border-bottom: 1px solid #202f42; border-radius: 0; font-variant-numeric: tabular-nums }
+.compare-row > span { min-width: 0; overflow-wrap: anywhere }
+.compare-row span:first-child { text-align: left }
+.compare-row small { display: block; margin-top: 5px; font-size: 11px; color: #91a6be }
+.compare-row .loss { color: #ffaf8a }
+div.compare-row { position: sticky; top: 0; background: #101b2a; font-size: 12px; color: #a1b5cc }
+@media(min-width:781px) {
+  #vkList { max-height: min(94dvh - 360px, 500px); min-height: 56px }
+}
+@media(max-width:600px) {
+  #compareSummary { grid-template-columns: 1fr 1fr }
+  #comparison { padding: 14px }
+  #vkForm .report-tools button { padding: 0 6px; gap: 4px; font-size: 12px }
+  .report-tools { gap: 4px }
+  #vkProjection > div { font-size: 11px; padding: 6px }
+  #vkProjection strong { font-size: 15px }
+  #vkReport .period { gap: 5px }
+  #vkReport .period select { padding: 8px 4px; min-width: 0 }
+}
+.print-report { display: none }
+@media print {
+  :root { background: white; color-scheme: light; color: black }
+  body > :not(.print-report), dialog::backdrop { display: none !important }
+  .print-report { display: block; font-size: 10pt; line-height: 1.5 }
+  .print-report * { color: black !important; background: none !important; position: static !important; box-shadow: none !important }
+  .print-report > div, .print-report section { margin: 12px 0 }
+  .print-report strong { margin-left: 10px }
+  .print-report .table-wrap { max-height: none; overflow: visible }
+  .print-report table { font-size: 8pt; white-space: normal }
+  .print-report th, .print-report td { font-size: 8pt; padding: 4px 2px }
+  .print-report tr { break-inside: avoid }
+  .print-report svg { width: 100%; height: 95px; display: block }
+  .print-report svg line { stroke: #177d79 }
+  .print-report .distribution, .print-report progress { display:none }
+  .printed-chart small { display: flex; justify-content: space-between }
+  .print-report .heat-grid { break-inside: avoid; grid-template-columns: repeat(25,1fr); gap: 1px }
+  .print-report .heat-grid small { font-size: 7pt; overflow-wrap: anywhere }
+  .print-report .heat-grid span { height: 18px }
+}
+
+#groupAlerts { margin: 8px 0; width: 100%; color: #ffce90; font-size: 13px; background: #312820 }

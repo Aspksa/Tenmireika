@@ -227,6 +227,53 @@ def check_luna(page):
 
 
 
+def check_dashboard(page):
+    from tests.test_dashboard import dashboard_vk
+    with running_server() as url, patch('vk_community.request_vk', side_effect=dashboard_vk), \
+            patch('vk_community.sleep'):
+        for i in [1, 2]:
+            assert page.request.post(url+'/api/vk', headers={'Origin':url},
+                                     data={'action':'connect','key':f'g{i}'}).ok
+        page.goto(url)
+        page.locator('#groupRows button').first.click()
+        page.click('#vkStar')
+        page.click('#vkAuto')
+        expect(page.locator('#vkProgress')).to_contain_text('включён')
+        page.click('#vkSample')
+        expect(page.locator('.distribution')).to_have_count(4)
+        page.click('#goWall')
+        page.fill('#wallKey','personal-secret')
+        page.click('#wallForm button')
+        expect(page.locator('#wallStats')).to_contain_text('Максимальный ER')
+        expect(page.locator('#wallKey')).to_have_value('')
+        expect(page.locator('.heat-grid button')).to_have_count(7)
+        page.click('#vkAdvanced summary')
+        page.fill('#vkStatsKey','personal-secret')
+        page.click('#vkStatsForm button')
+        expect(page.locator('#vkChart output')).to_contain_text('Охват')
+        page.click('#calendarBlock summary')
+        expect(page.locator('#calendar button')).to_have_count(30)
+        page.locator('#calendar button').last.click()
+        expect(page.locator('#calendar output')).to_contain_text('Охват')
+        page.click('#calendarBlock summary')
+        page.click('#vkFull')
+        expect(page.locator('#vkFull')).to_have_attribute('aria-pressed','true')
+        page.click('#compareGroups')
+        expect(page.locator('#compareRows button')).to_have_count(2)
+        page.check('#starsOnly')
+        expect(page.locator('#compareRows button')).to_have_count(1)
+        page.click('#closeCompare')
+        with page.expect_download() as download:
+            page.click('#vkExcel')
+        assert download.value.path().read_bytes().startswith(b'PK')
+        page.set_viewport_size({'width':375, 'height':760})
+        for selector in ('#preferences', '#vkForm', '#vkReport'):
+            assert page.locator(selector).evaluate('(el) => el.scrollWidth <= el.clientWidth + 1'), selector
+        page.click('#vkAuto')
+        expect(page.locator('#vkProgress')).to_contain_text('отключён')
+        page.click('#closePrefs')
+
+
 def check_columns(page):
     expect(page.locator('#layouts, #overview, #nucleus')).to_have_count(0)
     for width in [921, 1024, 1366]:
@@ -415,6 +462,7 @@ if __name__ == '__main__':
         page.set_viewport_size({'width': 1366, 'height': 768})
         check_persona_vk(page)
         check_luna(page)
+        check_dashboard(page)
         assert not errors, errors
         browser.close()
         print('OK')

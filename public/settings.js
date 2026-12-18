@@ -41,6 +41,10 @@ let catalogStarted = false;
 
 function showPanel(panel, adding = false) {
   if (saving) return;
+  if (panel !== 'vk') {
+    $('wallKey').value = $('vkStatsKey').value = '';
+    setFullReport(false);
+  }
   prefs.classList.toggle('vk-wide', panel === 'vk' && serverMode);
   if (panel === 'vk' && serverMode) renderVk(adding);
   for (const tab of tabs) {
@@ -130,6 +134,8 @@ prefs.onclose = () => {
   keyInput.value = '';
   $('vkKey').value = '';
   $('vkStatsKey').value = '';
+  $('wallKey').value = '';
+  setFullReport(false);
   prefs.classList.remove('vk-wide');
 };
 keyInput.oninput = () => {

@@ -7,6 +7,7 @@ import os
 import sqlite3
 import sys
 import webbrowser
+from threading import Thread
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,6 +17,7 @@ from uuid import uuid4
 
 from project_settings import ProjectSettings, valid_model
 from vk_community import Community, VKError
+from vk_export import workbook
 
 PUBLIC = Path(__file__).resolve().parent / 'public'
 DATABASE = PUBLIC.parent / 'data' / 'tenmireika.sqlite3'
@@ -29,7 +31,7 @@ ASSETS = {
     'logo.svg': 'image/svg+xml',
     'style.css': 'text/css; charset=utf-8',
     'vk.css': 'text/css; charset=utf-8',
-    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'chat', 'settings', 'vk')},
+    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'chat', 'settings', 'vk', 'dashboard')},
 }
 
 
@@ -277,6 +279,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ClientError(400, str(error)) from None
                 except OSError:
                     raise ClientError(500, 'Проверьте доступ к файлу настроек ВК.') from None
+                if data.get('action') == 'export':
+                    return self.send_body(200, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                          workbook(*result))
                 return self.json(200, result)
             if path == '/api/settings':
                 try:
@@ -304,9 +309,21 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = handle_request
 
 
+class LocalServer(ThreadingHTTPServer):
+    def serve_forever(self, poll_interval=0.5):
+        worker = Thread(target=self.vk.schedule, daemon=True)
+        worker.start()
+        try:
+            super().serve_forever(poll_interval)
+        finally:
+            self.vk.stopped.set()
+            self.vk.wake.set()
+            worker.join(timeout=1)
+
+
 def create_server(port, database, key='', model=DEFAULT_MODEL):
     initialize(database)
-    server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    server = LocalServer(('127.0.0.1', port), Handler)
     server.database = database
     server.vk = Community(database.with_suffix('.vk.json'))
     server.settings = ProjectSettings(database.with_suffix('.cloud.json'), key, model)

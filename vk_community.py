@@ -1,14 +1,17 @@
 """Read-only connection to up to 100 VK communities. No message content is retained."""
 import json
 import re
-from http.client import HTTPException
+import sqlite3
+from collections import Counter
 from datetime import datetime, time, timedelta
-
-import luna
-from threading import Lock
+from http.client import HTTPException
+from threading import Event, Lock
+from time import sleep
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+import luna
+import vk_insights
 from project_settings import protect_secret, read_secret, write_private
 
 
@@ -50,11 +53,11 @@ def group_info(key):
     if not isinstance(groups, list) or len(groups) != 1 or not isinstance(groups[0], dict):
         raise VKError('ВК не вернул данные сообщества.')
     group = groups[0]
-    if type(group.get('id')) is not int or not isinstance(group.get('name'), str):
+    if type(group.get('id')) is not int or group['id'] <= 0 or not isinstance(group.get('name'), str):
         raise VKError('Неверные данные сообщества.')
     members = group.get('members_count')
     return {'id': group['id'], 'name': group['name'],
-            'members': members if type(members) is int else None}
+            'members': vk_insights.number(members)}
 
 
 def token(value):
@@ -68,14 +71,16 @@ def member_sample(key, gid):
     if not isinstance(members, dict) or not isinstance(members.get('items'), list):
         raise VKError('ВК не вернул список участников.')
     ids = [item.get('id') if isinstance(item, dict) else item for item in members['items'][:1000]]
-    ids = [str(uid) for uid in ids if type(uid) is int and uid > 0]
+    ids = list(dict.fromkeys(str(uid) for uid in ids if type(uid) is int and uid > 0))
     if not ids:
         raise VKError('Нет доступных участников для анализа.')
     people = request_vk('users.get', key, user_ids=','.join(ids),
-                        fields='city,interests,activities,music,books,movies,games')
+                        fields='sex,bdate,country,last_seen,city,interests,activities,music,books,movies,games')
     if not isinstance(people, list):
         raise VKError('ВК не вернул данные открытых анкет.')
-    return {'requested': len(ids), **luna.audience(people)}
+    allowed = set(ids)
+    profiles = [p for p in people if isinstance(p, dict) and str(p.get('id')) in allowed]
+    return {'requested': len(ids), **luna.audience(profiles)}
 
 
 def stats(key, gid):
@@ -91,6 +96,41 @@ def stats(key, gid):
     return periods
 
 
+def wall_sample(key, gid, members):
+    response = request_vk('wall.get', key, owner_id=-gid, filter='owner', count=30)
+    if not isinstance(response, dict) or not isinstance(response.get('items'), list):
+        raise VKError('Не удалось получить публикации группы.')
+    posts = vk_insights.publications(response['items'], gid, members)
+    if not posts:
+        raise VKError('Нет доступных публикаций сообщества.')
+    warnings = []
+    try:
+        sleep(.36)
+        reach = request_vk('stats.getPostReach', key, owner_id=-gid,
+                           post_ids=','.join(str(p['id']) for p in posts))
+        if not isinstance(reach, list):
+            raise VKError()
+        by_id = {r['post_id']: r.get('reach_total', r.get('reach_total_count'))
+                 for r in reach if isinstance(r, dict) and type(r.get('post_id')) is int}
+        for post in posts:
+            post['reach'] = vk_insights.number(by_id.get(post['id']))
+    except VKError:
+        warnings.append('Охваты постов недоступны. Проверьте право на статистику.')
+    tone = Counter()
+    for post in [p for p in posts if p['comments']][:3]:
+        try:
+            sleep(.36)
+            result = request_vk('wall.getComments', key, owner_id=-gid, post_id=post['id'],
+                                count=100, sort='desc')
+            if not isinstance(result, dict) or not isinstance(result.get('items'), list):
+                raise VKError()
+            tone.update(vk_insights.sentiment(result['items'][:100]))
+        except VKError:
+            warnings.append('Комментарии загружены не полностью. Проверьте доступ к стене.')
+            break
+    return {'posts': posts, 'members': members, 'tone': tone, 'warnings': warnings}
+
+
 class Community:
     LIMIT = 100
 
@@ -101,6 +141,10 @@ class Community:
         self.protected = {}
         self.warning = False
         self.analytics = luna.Analytics(path.with_suffix('.sqlite3'))
+        self.daily = self.analytics.daily_enabled()
+        self.wake = Event()
+        self.stopped = Event()
+        self.failures = set()
         if path.exists():
             try:
                 data = json.loads(path.read_text(encoding='utf-8'))
@@ -138,11 +182,12 @@ class Community:
     def _summary(self, selected=None):
         items = [dict(group, observed=stamp) for group, _, stamp in self.groups.values()]
         return {'groups': items, 'limit': self.LIMIT, 'readError': self.warning,
+                'daily': self.daily, 'failed': sorted(self.failures),
                 'group': selected or next((v[0] for v in self.groups.values()), None)}
 
     def state(self):
         with self.lock:
-            return self._summary()
+            return dict(self._summary(), flagged=self.analytics.flagged())
 
     def _store(self, group, key):
         gid = group['id']
@@ -152,7 +197,46 @@ class Community:
         else:
             day = None
         self._save({**self.groups, gid: (group, key, day)})
+        self.failures.discard(gid)
         return self._summary(group)
+
+    def collect_due(self):
+        with self.lock:
+            entries = list(self.groups.items())
+        for gid, entry in entries:
+            with self.lock:
+                if not self.daily or self.stopped.is_set():
+                    break
+                if self.groups.get(gid) is not entry or entry[2] == luna.today().isoformat():
+                    continue
+            try:
+                # A slow VK response must not block other groups or revive a removed key.
+                updated = group_info(entry[1])
+                with self.lock:
+                    if self.groups.get(gid) is entry and self.daily and not self.stopped.is_set():
+                        if updated['id'] != gid or updated['members'] is None:
+                            raise VKError()
+                        self._store(updated, entry[1])
+            except (VKError, OSError, sqlite3.Error):
+                with self.lock:
+                    if self.groups.get(gid) is entry:
+                        self.failures.add(gid)
+            if self.stopped.wait(.45):
+                break
+
+    def schedule(self):
+        while not self.stopped.is_set():
+            self.wake.clear()
+            if self.daily:
+                self.collect_due()
+            self.wake.wait(3600)
+
+    def comparison(self):
+        rows = []
+        for gid, (group, _, observed) in self.groups.items():
+            history, _, wall = self.analytics.records(gid)
+            rows.append(dict(group, observed=observed, **vk_insights.compare(history, wall)))
+        return {'groups': rows, 'today': luna.today().isoformat()}
 
     def handle(self, data):
         if not isinstance(data, dict):
@@ -164,6 +248,16 @@ class Community:
         with self.lock:
             if self.warning:
                 raise VKError('Файл подключения ВК не читается. Проверьте резервную копию и учётную запись.')
+            if action == 'state':
+                return dict(self._summary(), flagged=self.analytics.flagged())
+            if action == 'schedule':
+                if type(data.get('enabled')) is not bool:
+                    raise ValueError
+                self.daily = self.analytics.daily_enabled(data['enabled'])
+                self.wake.set()
+                return self._summary()
+            if action == 'compare':
+                return self.comparison()
             if action == 'connect':
                 if gid is None and len(self.groups) >= self.LIMIT:
                     raise VKError('Уже подключено 100 групп. Отключите одну, чтобы добавить другую.')
@@ -182,8 +276,11 @@ class Community:
             if gid not in self.groups:
                 raise VKError('Выберите подключённую группу.')
             group, key, _ = self.groups[gid]
+            if action == 'export':
+                return group, self.analytics.report(gid)
             if action == 'disconnect':
                 self._save({i: value for i, value in self.groups.items() if i != gid})
+                self.failures.discard(gid)
                 self.analytics.forget(gid)
                 return self._summary()
             if action == 'refresh':
@@ -196,7 +293,9 @@ class Community:
                 if not isinstance(result, dict) or type(result.get('count')) is not int:
                     raise VKError('Не удалось получить число диалогов.')
                 return {'unread': result['count']}
-            if action == 'audience':
+            if action == 'wall':
+                entry = self.groups[gid]
+            elif action == 'audience':
                 sample = member_sample(key, gid)
                 self.analytics.record(gid, 'audience', {luna.today().isoformat(): sample})
             elif action == 'statistics':
@@ -204,4 +303,11 @@ class Community:
                 self.analytics.record(gid, 'stats', periods)
             elif action != 'report':
                 raise ValueError
+            if action != 'wall':
+                return self.analytics.report(gid)
+        wall = wall_sample(token(data.get('userKey')), gid, group.get('members'))
+        with self.lock:
+            if self.groups.get(gid) is not entry:
+                raise VKError('Подключение изменилось. Повторите загрузку.')
+            self.analytics.record(gid, 'wall', {luna.today().isoformat(): wall})
             return self.analytics.report(gid)
