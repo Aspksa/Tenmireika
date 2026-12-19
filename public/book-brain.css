@@ -1,0 +1,54 @@
+#bookBrain {
+  min-width: 0;
+  margin-block: .4rem .8rem;
+}
+#bookBrainBody {
+  max-width: 47rem;
+  margin-inline: auto;
+  padding: .35rem 0 .45rem;
+  overflow-wrap: anywhere;
+}
+.brain-switch, .brain-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  align-items: center;
+}
+.brain-switch {
+  padding: .25rem 0;
+  border-bottom: 1px solid var(--book-line);
+}
+.brain-switch .books-action[aria-selected="true"],
+.brain-controls .books-action[aria-pressed="true"] {
+  color: var(--book-gold, #e1be73);
+  box-shadow: inset 0 -2px currentColor;
+}
+.brain-content h4 { margin: .7rem 0 .4rem; }
+.brain-content p, .brain-status { margin: .4rem 0; }
+.brain-status, .brain-hint, .brain-content small { color: var(--book-muted); }
+.brain-map { display: block; width: 100%; max-height: 23rem; margin-block: .55rem; }
+.brain-edge { stroke: #80734f; stroke-opacity: .5; stroke-width: 1.15; }
+.brain-edge.is-active { stroke: #e1be73; stroke-opacity: .88; stroke-width: 1.6; }
+.brain-node { cursor: pointer; }
+.brain-node rect { fill: #181617; stroke: #8c7655; stroke-width: 1.2; }
+.brain-node.is-near rect { stroke: #cfb17d; }
+.brain-node.is-active rect { fill: #393124; stroke: #f0d195; stroke-width: 1.7; }
+.brain-node:focus-visible rect { stroke: #fff3d4; stroke-width: 3; }
+.brain-node text { fill: #fff2d6; font: 11px system-ui, sans-serif; pointer-events: none; }
+.brain-node text.brain-node-kind { fill: #d3b88a; font-size: 9px; }
+.brain-records { padding-inline-start: 1.25rem; }
+.brain-records li + li { margin-block-start: .65rem; }
+.brain-records blockquote { margin: .2rem 0; padding-inline-start: .55rem; border-inline-start: 1px solid var(--book-line); }
+.brain-content details { margin-block-start: .55rem; padding: .4rem 0; border-top: 1px solid var(--book-line); }
+@media (max-width: 560px) {
+  .brain-switch .books-action { flex: 1 1 auto; min-height: 40px; }
+  .brain-map { max-height: none; }
+}
+.brain-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  align-items: center;
+  margin-block-start: .45rem;
+}
+.brain-pick select { max-width: 100%; min-width: 0; }

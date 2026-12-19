@@ -2,7 +2,7 @@ const booksRoom = $('booksRoom');
 const booksEditor = $('booksEditor');
 const booksFields = booksEditor.elements;
 let booksShelf = [], booksCurrent = null, booksSaved = '', booksBusy = false;
-let novelGenerationId = null;
+let novelGenerationId = null, scenePlan = null;
 const booksTabs = [['booksTabWrite','booksWriting'], ['booksTabCanon','booksRecords'], ['booksTabStudio','booksStudio']];
 let manualOpen = false;
 let booksSaveTimer = 0, booksSaving = null, booksSaveError = '', booksLeaving = false;
@@ -21,7 +21,7 @@ function sceneStatus(type, text) {
   const {status} = sceneNodes(type);
   status.textContent = text;
   status.hidden = !text;
-  if (type==='memory') booksRenderRings();
+  if (type==='memory') { booksRenderRings(); booksRenderBrain(); }
 }
 function sceneClear(type) {
   sceneState[type]++;
@@ -226,6 +226,82 @@ function booksValidate() {
   if (!booksFields.namedItem('chapter').validity.valid) $('booksOptions').open = true;
   return booksEditor.reportValidity();
 }
+function booksRenderBrain() {
+  const ui=window.tenBookBrain;
+  const book=booksCurrent;
+  if (!ui || !book) return;
+  const id=book.book.id;
+  ui.update({
+    id,title:book.book.title,busy:booksBusy,context:sceneState.context,
+    generation:book.draft?.generation_id,revision:book.draft?.revision,version:book.book.version,
+    form:()=>{const {prompt,pov,text}=booksFormValue();return {prompt,pov,text};},
+    api:(action,body={})=>{
+      if (booksCurrent?.book.id!==id) return Promise.reject(new Error('Роман уже сменился.'));
+      return api('books',{...body,id,action,revision:booksCurrent.draft?.revision});
+    },
+    source:ref=>booksOpenSource(id,ref)
+  });
+}
+function booksOpenSource(id,ref) {
+  if (booksBusy || id!==booksCurrent?.book.id) return;
+  const source=booksCurrent.parts.find(part=>part.id===ref.partId && (ref.chapter==null || ref.chapter===part.chapter));
+  if (!source) return;
+  booksSwitchTab('booksTabCanon');
+  reader()?.goToPart(source.id,source.chapter,ref.paragraph || 1);
+}
+function clearScenePlan() {
+  scenePlan=null;
+  $('bookSceneConsent').hidden=true;
+  $('bookSceneSourceList').replaceChildren();
+  $('bookScenePayload').textContent='';
+  $('bookSceneInstruction').textContent='';
+}
+function scenePlanInput(plan) {
+  return {...plan.input,omit:[...plan.omit].sort()};
+}
+async function refreshScenePlan(plan,initial=false) {
+  const request = ++plan.request;
+  plan.token=null;
+  $('bookSceneSend').disabled=true;
+  $('bookSceneConsentStatus').textContent='Готовлю предпросмотр на ПК…';
+  let response;
+  try { response=await api('books',{action:'scenePreview',...scenePlanInput(plan)}); }
+  catch (error) {
+    if (scenePlan===plan && request===plan.request)
+      $('bookSceneConsentStatus').textContent=error.message || 'Не удалось подготовить предпросмотр.';
+    return;
+  }
+  if (scenePlan!==plan || request!==plan.request) return;
+  plan.token=response.token;
+  if (initial) {
+    const list=$('bookSceneSourceList');
+    list.replaceChildren();
+    for (const choice of response.choices) {
+      const row=element('li'), label=element('label',null,'book-brain-choice');
+      const input=element('input');
+      input.type='checkbox';
+      input.checked=choice.selected;
+      input.onchange=()=>{
+        if (input.checked) plan.omit.delete(choice.key); else plan.omit.add(choice.key);
+        refreshScenePlan(plan);
+      };
+      const caption=element('span');
+      caption.append(element('strong',choice.label),element('small',choice.value));
+      label.append(input,caption);
+      row.append(label);
+      list.append(row);
+    }
+    $('bookSceneChoices').hidden=!response.choices.length;
+  }
+  $('bookScenePayload').textContent=response.body;
+  $('bookSceneInstruction').textContent=response.instruction;
+  const notice=response.continuation ? 'Новые абзацы добавятся после текущего текста. ' :
+    plan.input.text.trim() ? 'Будет заменён только черновик. ' : '';
+  const extra=(response.protected ? ' Защищённые строки включены.' : '')+
+    (response.activeLessons ? ' Принятые стилистические уроки включены.' : '');
+  $('bookSceneConsentStatus').textContent=notice+'Запрос может быть платным.'+extra;
+  $('bookSceneSend').disabled=booksBusy;
+}
 function booksRenderRings() {
   const ring = window.tenBookRings;
   if (!ring || !booksCurrent) return;
@@ -246,13 +322,7 @@ function booksRenderRings() {
     characters:sceneState.context?.characters || [],
     hasSource:id=>parts.some(part=>part.id===id),
     preview:()=>$('booksScenePreview').onclick(),
-    source:(id,ref)=>{
-      if (booksBusy || id!==booksCurrent?.book.id) return;
-      const source=booksCurrent.parts.find(part=>part.id===ref.partId && (ref.chapter==null || ref.chapter===part.chapter));
-      if (!source) return;
-      booksSwitchTab('booksTabCanon');
-      reader()?.goToPart(source.id,source.chapter,ref.paragraph || 1);
-    },
+    source:booksOpenSource,
     go:booksGoFromRing
   });
 }
@@ -463,6 +533,8 @@ function booksSyncActions() {
     : draft ? 'Сохранено на ПК.' : '';
   $('booksDraftState').classList.toggle('books-save-error',!!booksSaveError);
   booksRenderRings();
+  booksRenderBrain();
+  $('bookSceneSend').disabled=booksBusy || !scenePlan?.token;
 }
 async function booksTask(work) {
   if (booksBusy) return;
@@ -501,6 +573,7 @@ function booksRenderShelf() {
   }
 }
 function booksShow(result) {
+  clearScenePlan();
   const {book,parts,draft,canon} = result;
   const wasSameBook = booksCurrent?.book.id === book.id;
   booksCurrent = result;
@@ -590,6 +663,7 @@ async function openBooksRoom(preferredId=null,node=null) {
     if (node && preferredId===booksCurrent?.book.id) focusNovelNode(node);
     return;
   }
+  clearScenePlan();
   booksRoom.showModal();
   $('booksError').hidden = true;
   $('booksStatus').textContent = '';
@@ -653,6 +727,8 @@ $('booksEditText').onclick = () => {
   reader()?.restore('booksTabWrite');
 };
 booksEditor.oninput = event => {
+  if (event?.target?.closest?.('#bookSceneConsent')) return;
+  clearScenePlan();
   if (!event || ['chapter','text','prompt','pov'].includes(event.target?.name)) sceneClear('memory');
   studioClearPreview();
   if (ringSignal?.kind==='error') ringSignal=null;
@@ -667,18 +743,33 @@ booksEditor.onsubmit = event => {
 };
 $('booksGenerate').onclick = () => {
   if (booksBusy || sceneState.question || !booksValidate()) return;
-  const replacing = !!booksFields.namedItem('text').value.trim();
-  const {tone,pov} = booksFormValue();
-  const scope = 'В Cloud.ru уйдут указание, выбранные ранние отрывки, текущий контекст и канон только этого романа. Запрос может быть платным.'
-    +' Тон: '+bookToneLabels.get(tone).toLowerCase()+'.'+(pov.trim() ? ' Точка зрения: '+pov.trim()+'.' : '');
-  const appends = replacing && /^(?:дальше|продолжи|продолжай|следующая сцена|следующая часть)(?:\s|[.!?,…:]|$)/i.test(
-    booksFields.namedItem('prompt').value.trim());
-  const effect = appends ? ' Новые абзацы добавятся после текущего текста.' :
-    replacing ? ' При успешной генерации текущий черновик будет заменён. Принятые части не изменятся.' : '';
-  if (!window.confirm(scope+effect+' Продолжить?')) return;
   booksTask(async () => {
     await settleBookAutosave();
-    const payload = booksPayload();
+    const input=booksPayload();
+    const plan={input,omit:new Set(),request:0,token:null};
+    scenePlan=plan;
+    $('bookSceneChoices').open=false;
+    $('bookSceneExact').open=false;
+    $('bookSceneConsent').hidden=false;
+    booksReport('');
+    await refreshScenePlan(plan,true);
+    // Initial controls were painted while booksTask owns the form.
+    $('bookSceneConsentTitle').tabIndex=-1;
+    $('bookSceneConsentTitle').focus({preventScroll:true});
+  });
+};
+$('bookSceneCancel').onclick = () => { clearScenePlan(); $('booksGenerate').focus(); };
+$('bookSceneSend').onclick = () => {
+  const plan=scenePlan;
+  if (booksBusy || !plan?.token || !booksValidate()) return;
+  booksTask(async () => {
+    await settleBookAutosave();
+    if (scenePlan!==plan || JSON.stringify(plan.input)!==JSON.stringify(booksPayload())) {
+      clearScenePlan();
+      throw new Error('Черновик изменился. Открой предпросмотр заново.');
+    }
+    const payload={...scenePlanInput(plan),token:plan.token};
+    clearScenePlan();
     const starting = booksCurrent;
     novelGenerationId = starting.book.id;
     booksSyncActions();

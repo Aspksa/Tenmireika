@@ -1,8 +1,12 @@
 """Private novel workshop. Accepted prose and its canonical changes commit together."""
+from hashlib import sha256
 import json
 import re
 from uuid import uuid4
 
+import book_graph
+import book_growth
+import book_rag
 import scene_craft
 import scene_impact
 import scene_memory
@@ -38,6 +42,7 @@ def initialize(db):
     columns = {row[1] for row in db.execute('PRAGMA table_info(novel_scene_style)')}
     if 'aftermath' not in columns:
         db.execute("ALTER TABLE novel_scene_style ADD COLUMN aftermath TEXT NOT NULL DEFAULT ''")
+    book_growth.initialize(db)
 
 
 
@@ -131,16 +136,42 @@ def draft_fields(data,current):
                 facts=fact_map(data.get('facts',old.get('facts',{}))),warnings=[])
 
 
-def generate(current, draft, completion, keep=()):
+def scene_context(current, prompt, pov, text):
+    memory = scene_memory.gather(current,prompt,pov,text)
+    cue = ' '.join(filter(None,(prompt,pov)))
+    if not cue:
+        last = current['parts'][-1] if current['parts'] else None
+        cue = text[-1000:] or (last['text'][-850:] if last else current['book']['premise'][:1000])
+    graph = book_graph.inspect(current,prompt,pov,text)
+    memory['references'] = book_rag.rank(current,cue,graph)
+    return memory
+
+
+def omissions(data):
+    items = data.get('omit',[])
+    if not isinstance(items,list) or len(items)>60 or any(
+            not isinstance(key,str) or not re.fullmatch(r'[a-z]+-[0-9]+|tail|premise|draft|consequence|repeat',key)
+            for key in items):
+        raise BookError(400,'Некорректный выбор источников.')
+    return set(items)
+
+
+def preview_digest(current, messages):
+    # Snapshot equality, not authentication. Any changed book version or payload invalidates it.
+    raw = json.dumps([current['book']['id'],current['book']['version'],messages],ensure_ascii=False,sort_keys=True)
+    return sha256(raw.encode()).hexdigest()
+
+
+def prepare_scene(current, draft, keep=(), omit=(), habits=()):
+
     # Smaller, explicit context: no other novels, VK records or ordinary chat.
     last = current['parts'][-1] if current['parts'] else None
-    memory = scene_memory.gather(current,draft['prompt'],draft['pov'],draft['text'])
+    memory = scene_context(current,draft['prompt'],draft['pov'],draft['text'])
     if memory['question']:
         raise BookError(409,memory['question'])
     merge_continuation = memory['intent']=='continue' and bool(draft['text'])
     if merge_continuation and len(draft['text'])>=59500:
         raise BookError(400,'Эта часть уже большая. Примите её или разбейте текст перед продолжением.')
-    canon = {row['key']:row['value'] for row in memory['relatedFacts']}
     premise = current['book']['premise']
     prompt = draft['prompt']
     if not prompt:
@@ -152,15 +183,46 @@ def generate(current, draft, completion, keep=()):
             prompt = 'Начни первую часть по задумке романа. Покажи одну начальную сцену, не пересказывай всю историю.'
         else:
             raise BookError(400,'Напиши в поле «Что дальше?» хотя бы одно предложение о первой сцене.')
+    choices=[]
+    def include(key,label,value):
+        choices.append(dict(key=key,label=label,value=value,selected=key not in omit))
+        return value if key not in omit else None
+    def rows(name,entries):
+        output=[]
+        for i,row in enumerate(entries):
+            label=row.get('title') or row.get('key') or ' · '.join(filter(None,(row.get('owner'),row.get('topic'))))
+            if row.get('chapter') is not None:
+                label=f"Глава {row['chapter']} · {label}"
+            detail=row.get('quote') or row.get('value') or row.get('state')
+            if row.get('reason'):
+                detail=row['reason']+'\n'+detail
+            if include(f'{name}-{i}',label,detail) is not None:
+                output.append(row)
+        return output
+    for key,group in [('references','source'),('relatedFacts','fact'),('knowledge','knowledge'),('world','world')]:
+        memory[key]=rows(group,memory[key])
+    canon = {row['key']:row['value'] for row in memory['relatedFacts']}
+    if memory['aftermath'] and include('consequence','Последствие предыдущей сцены',memory['aftermath']['text']) is None:
+        memory['aftermath']=None
+    draft_context=draft['text'][-6000:] if merge_continuation else draft['text'][:6000]
+    tail=last['text'][-7000:] if last else ''
+    repeats=scene_craft.recent_phrases(current['parts'])
+    if premise and include('premise','Замысел всей книги',premise) is None: premise=''
+    if draft_context and include('draft','Текст текущего черновика',draft_context) is None: draft_context=''
+    if tail and include('tail','Конец последней принятой части',tail) is None: tail=''
+    if repeats and include('repeat','Недавние фразы для проверки повторов',json.dumps(repeats,ensure_ascii=False)) is None: repeats=[]
     context = dict(title=current['book']['title'],premise=premise,
                    chapter=draft['chapter'], canon=canon,
-                   last_accepted=last['text'][-7000:] if last else '',
-                   draft=draft['text'][-6000:] if merge_continuation else draft['text'][:6000],
+                   last_accepted=tail,
+                   draft=draft_context,
                    author_prompt=prompt, pov=draft['pov'], previous_pov=last['pov'] if last else '',
-                   intent=memory['intent'], earlier_sources=memory['references'],
+                   intent=memory['intent'], earlier_sources=[{k:v for k,v in row.items() if k not in ('reason','match')}
+                                                          for row in memory['references']],
                    character_knowledge=memory['knowledge'], established_world_state=memory['world'],
                    preceding_consequence=memory['aftermath'],
-                   repeated_phrases=scene_craft.recent_phrases(current['parts']))
+                   repeated_phrases=repeats)
+    if habits:
+        context['author_style_habits']=[row['rule'] for row in habits]
     if keep and not merge_continuation:
         context['protected_excerpts'] = keep
     instructions = (
@@ -174,19 +236,27 @@ def generate(current, draft, completion, keep=()):
         '"plot_suggestions":["необязательная идея вне сцены"],"aftermath":"короткое видимое последствие поступка"}. '
         'Факты — только изменения, прямо подтверждаемые новой сценой, не пересказ. '
         'Для уже известных фактов сохраняй те же имена полей. Используй устойчивые ключи '
+        'Если сцена установила новую связь, запиши «Родство · Кто · С кем», «Боится · Кто · Кого» или «Причина · Событие · Итог». '
         'Для новых знаний используй «Знает · Имя · Тема» или «Не знает · Имя · Тема» только когда это явно показано. '
         'Для физических состояний используй «Место · Имя», «Предмет · Название», «Время · Линия», '
         '«Маскировка · Имя» или «Состояние · Имя». Не считай, что персонаж знает то, чего нет '
         'в его личных сведениях; контекст автора не даёт персонажу знаний. '
         'Место, время и владение предметом бери из established_world_state, пока действие не изменит их. '
         'Если причинного последствия нет в сцене, aftermath оставь пустым. '
-        'Если фактов или замечаний нет, верни пустой объект или список.'
+        'Если фактов или замечаний нет, верни пустой объект или список. '
+        'author_style_habits — подтверждённые предпочтения автора для этой книги, ниже текущего задания, канона и выбранной точки зрения.'
     )
     directive = scene_memory.INTENT_GUIDE[memory['intent']]
     if merge_continuation:
         directive += ' В text верни только новые абзацы после концовки черновика. Старый текст не повторяй и не заменяй.'
-    raw = completion([dict(role='system',content=instructions+'\n'+directive+'\n'+scene_craft.guidance(draft['tone'])),
-                      dict(role='user',content=json.dumps(context,ensure_ascii=False))])
+    messages = [dict(role='system',content=instructions+'\n'+directive+'\n'+scene_craft.guidance(draft['tone'])),
+                dict(role='user',content=json.dumps(context,ensure_ascii=False))]
+    return messages,choices,memory,merge_continuation,context
+
+
+def generate(current, draft, completion, keep=(), prepared=None):
+    messages,_,memory,merge_continuation,context = prepared or prepare_scene(current,draft,keep)
+    raw = completion(messages)
     try:
         cleaned = re.sub(r'^\s*```(?:json)?\s*|\s*```\s*$', '', raw, flags=re.I)
         result = json.loads(cleaned)
@@ -245,28 +315,66 @@ def handle(db, data, completion=None):
             db.execute('INSERT INTO novels(id,title,premise) VALUES(?,?,?)',
                        (ident,field(data,'title',120,required=True),field(data,'premise',4000)))
         return state(db,ident)
-    if action not in ('get','save','generate','accept','acceptEdited','capture','sceneContext','sceneImpact'):
+    if action not in ('get','save','generate','accept','acceptEdited','capture','sceneContext','sceneImpact',
+                      'bookGraph','bookGrowth','growthFeedback','growthLesson','scenePreview'):
         raise BookError(400,'Неизвестная команда для романа.')
     ident = field(data,'id',32,required=True)
     current = state(db,ident)
     if action=='get':
         return current
-    if action=='sceneContext':
+    if action in ('sceneContext','bookGraph'):
         previous = current['draft'] or {}
-        return scene_memory.gather(current,field(data,'prompt',4000,previous.get('prompt','')),
-                                   field(data,'pov',100,previous.get('pov','')),
-                                   field(data,'text',60000,previous.get('text','')))
+        cue = (field(data,'prompt',4000,previous.get('prompt','')),
+               field(data,'pov',100,previous.get('pov','')),
+               field(data,'text',60000,previous.get('text','')))
+        if action=='bookGraph':
+            draft = dict(previous,prompt=cue[0],pov=cue[1],text=cue[2])
+            return book_graph.inspect(dict(current,draft=draft),*cue,full=data.get('full') is True)
+        return scene_context(current,*cue)
+    if action=='bookGrowth':
+        return book_growth.state(db,ident)
+    if action in ('growthFeedback','growthLesson'):
+        try:
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                if action=='growthFeedback':
+                    actual=state(db,ident)
+                    ensure_revision(actual,data.get('revision'))
+                    previous=actual['draft'] or {}
+                    gen=data.get('generation')
+                    if type(gen) is not int or gen!=previous.get('generation_id') or gen!=previous.get('revision'):
+                        raise BookError(409,'Оцените исходную сгенерированную версию до правок.')
+                    book_growth.feedback(db,ident,gen,data.get('rating'))
+                else:
+                    book_growth.set_status(db,ident,data.get('lessonId'),data.get('lessonStatus'))
+        except ValueError as error:
+            raise BookError(getattr(error,'status',400),str(error)) from None
+        return book_growth.state(db,ident)
     if action=='sceneImpact':
         try:
             return scene_impact.inspect(current,data.get('partId'),field(data,'change',2400,required=True))
         except ValueError as error:
             raise BookError(400,str(error)) from None
     ensure_revision(current,data.get('revision'))
+    if action=='scenePreview':
+        from book_editor import lines, missing_locks
+        draft=draft_fields(data,current)
+        previous_text=(current['draft'] or {}).get('text','')
+        if missing_locks(db,ident,previous_text,draft['text']):
+            raise BookError(409,'Черновик меняет защищённый фрагмент. Сначала снимите защиту, если это задумано.')
+        keep=[line for line in lines(db,ident) if line in draft['text']]
+        prepared=prepare_scene(current,draft,keep,omissions(data),book_growth.active_rules(db,ident))
+        messages,choices,memory,merge,_=prepared
+        return dict(token=preview_digest(current,messages),choices=choices,
+                    body=messages[-1]['content'],instruction=messages[0]['content'],continuation=merge,
+                    protected=len(prepared[-1].get('protected_excerpts',[])),activeLessons=len(prepared[-1].get('author_style_habits',[])))
     if action=='acceptEdited':
         version = data.get('book_version')
         if type(version) is not int or version != current['book']['version']:
             raise BookError(409,'Роман уже изменился. Открой свежую версию перед принятием части.')
     draft = None
+    applied = []
+    generated_text = ''
     editing = action in ('save','acceptEdited')
     if action=='capture':
         # Capture adds an author's note, never rewrites an existing scene or its canon.
@@ -292,7 +400,13 @@ def handle(db, data, completion=None):
             if missing_locks(db,ident,previous_text,before):
                 raise BookError(409,'Черновик меняет защищённый фрагмент. Сначала снимите защиту, если это задумано.')
             keep = [line for line in lines(db,ident) if line in before]
-            draft = generate(current,draft,completion,keep)
+            applied = book_growth.active_rules(db,ident)
+            prepared=prepare_scene(current,draft,keep,omissions(data),applied)
+            if 'token' in data or data.get('omit'):
+                if data.get('token')!=preview_digest(current,prepared[0]):
+                    raise BookError(409,'Контекст изменился. Откройте предпросмотр заново.')
+            draft = generate(current,draft,completion,keep,prepared)
+            generated_text = draft['text'][len(before)+2:] if prepared[3] else draft['text']
             if missing_locks(db,ident,before,draft['text']):
                 raise BookError(409,'Модель изменила защищённый фрагмент. Старый черновик не перезаписан.')
         previous = current['draft'] or {}
@@ -307,6 +421,10 @@ def handle(db, data, completion=None):
             elif previous.get('review_notes') or previous.get('generated'):
                 draft['warnings'] = ['Текст изменился. Перед принятием проверьте, что факты всё ещё ему соответствуют.']
         draft['generated'] = action=='generate' or bool(previous.get('generated'))
+        if action!='generate' and previous.get('generation_id'):
+            draft['generation_id']=previous['generation_id']
+            if previous.get('generated_prefix'):
+                draft['generated_prefix']=previous['generated_prefix']
         if action!='generate' and previous.get('text')==draft['text']:
             draft['plot_suggestions'] = previous.get('plot_suggestions',[])
             draft['aftermath'] = previous.get('aftermath','')
@@ -326,6 +444,17 @@ def handle(db, data, completion=None):
         version = db.execute('SELECT version FROM novels WHERE id=?',(ident,)).fetchone()[0]
         if version != current['book']['version']:
             raise BookError(409,'Роман изменился. Откройте свежую версию перед сохранением.')
+        previous=current['draft'] or {}
+        if action=='generate':
+            draft['generation_id']=version+1
+            if before and prepared[3]:
+                draft['generated_prefix']=len(before)+2
+            book_growth.record_generated(db,ident,version+1,generated_text,[row['id'] for row in applied])
+        elif editing and previous.get('generation_id'):
+            prefix=previous.get('generated_prefix',0)
+            old_text,new_text=previous['text'],draft['text']
+            if not prefix or new_text[:prefix]==old_text[:prefix]:
+                book_growth.record_edit(db,ident,previous['generation_id'],old_text[prefix:],new_text[prefix:])
         if acceptance:
             accepted = draft if action=='acceptEdited' else current['draft']
             if not accepted or not accepted['text']:

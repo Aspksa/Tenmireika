@@ -16,7 +16,9 @@
   <script defer src="dashboard.js"></script>
   <script defer src="vk.js"></script>
   <script defer src="lab.js"></script>
+  <script defer src="book-brain.js"></script>
   <script defer src="books.js"></script>
+  <link rel="stylesheet" href="book-brain.css">
   <script defer src="book-reader.js"></script>
   <script defer src="book-rings.js"></script>
   <link rel="stylesheet" href="book-rings.css">
@@ -510,6 +512,10 @@
           </div>
           <section class="book-rings-details" id="bookRingsDetails" hidden></section>
         </details>
+        <details id="bookBrain" class="books-optional" hidden>
+          <summary>Мозг романа</summary>
+          <div id="bookBrainBody"></div>
+        </details>
         <div class="books-tabs" role="tablist" aria-label="Разделы романа">
           <button type="button" id="booksTabWrite" role="tab" aria-controls="booksWriting" aria-selected="true">Пишем</button>
           <button type="button" id="booksTabCanon" role="tab" aria-controls="booksRecords" aria-selected="false" tabindex="-1">Части и канон</button>
@@ -525,6 +531,19 @@
               <button type="button" id="booksManual" class="books-action">Писать вручную</button>
             </div>
             <p id="booksCloudHint" class="books-hint"></p>
+            <section id="bookSceneConsent" class="studio-preview" aria-labelledby="bookSceneConsentTitle" hidden>
+              <h4 id="bookSceneConsentTitle">Перед отправкой в Cloud.ru</h4>
+              <p id="bookSceneConsentStatus" class="books-hint" role="status"></p>
+              <details id="bookSceneChoices"><summary>Факты и отрывки · можно исключить</summary><ul id="bookSceneSourceList"></ul></details>
+              <details id="bookSceneExact"><summary>Точный текст запроса</summary>
+                <pre id="bookScenePayload" tabindex="0"></pre>
+                <details><summary>Инструкции движку</summary><pre id="bookSceneInstruction" tabindex="0"></pre></details>
+              </details>
+              <div class="books-actions">
+                <button id="bookSceneSend" type="button" class="books-action books-primary">Отправить и написать</button>
+                <button id="bookSceneCancel" type="button" class="books-action books-quiet">Отмена</button>
+              </div>
+            </section>
             <details id="booksSceneMemory" class="books-optional books-scene-panel">
               <summary>Память сцены</summary>
               <p class="books-hint">Что движок подберёт из принятых частей для этого указания и точки зрения. Без Cloud.ru.</p>

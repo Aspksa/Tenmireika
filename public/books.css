@@ -140,3 +140,11 @@
 .books-scene-result li + li { margin-block-start: .65rem; }
 .books-scene-result blockquote { margin: .3rem 0; padding-inline-start: .75rem; border-inline-start: 1px solid currentColor; }
 .books-scene-result .books-action { margin-block-start: .3rem; }
+#bookSceneConsent { margin:.65rem 0; }
+#bookSceneConsent pre { max-height:16rem; }
+#bookSceneConsent details { margin:.5rem 0; }
+#bookSceneSourceList { padding:0; list-style:none; max-height:18rem; overflow:auto; }
+#booksRoom .book-brain-choice { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:.5rem; padding:.32rem 0; }
+.book-brain-choice input[type=checkbox] { width:1rem; height:1rem; margin:.2rem 0 0; }
+.book-brain-choice span { display:grid; }
+.book-brain-choice small { color:var(--book-muted); white-space:pre-wrap; overflow-wrap:anywhere; }

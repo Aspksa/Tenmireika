@@ -20,7 +20,8 @@ def check(page, url, new_scene, release):
     ident = post('create',title='Две короны')['book']['id']
     draft = post('save',id=ident,chapter=1,title='Тайна в зале',text='Королева-мать ждала дочь у трона.',
                  facts={'Персонаж · Королева-мать':'25 хвостов',
-                        'Персонаж · Дочь':'20 хвостов'})['draft']
+                        'Персонаж · Дочь':'20 хвостов',
+                        'Родство · Королева-мать · Дочь':'мать'})['draft']
     post('accept',id=ident,revision=draft['revision'])
     post('capture',id=ident,note='Королева-мать зовёт дочь к трону.')
     post('create',title='Чужой роман')
@@ -32,6 +33,20 @@ def check(page, url, new_scene, release):
     page.click('#openBooks')
     expect(page.locator('#bookRings')).to_be_visible()
     expect(page.locator('#bookRingsSky')).to_be_hidden()
+    brain=page.locator('#bookBrain')
+    expect(brain).to_be_visible()
+    expect(page.locator('#bookBrainBody')).to_be_hidden()
+    brain.locator('summary').first.click()
+    graph=brain.locator('.brain-map')
+    expect(graph).to_be_visible()
+    expect(graph.get_by_role('button',name='Королева-мать')).to_be_visible()
+    brain.get_by_role('button',name='К части-источнику').first.click()
+    expect(page.locator('#booksParts')).to_contain_text('Королева-мать ждала дочь')
+    brain.get_by_role('tab',name='Память').click()
+    brain.get_by_role('button',name='Показать память сцены').click()
+    expect(brain).to_contain_text('Тайна в зале')
+    brain.locator('summary').first.click()
+    page.click('#booksTabWrite')
     page.click('#bookRings > summary')
     stage=page.locator('#bookRingsStage')
     details=page.locator('#bookRingsDetails')
@@ -60,6 +75,13 @@ def check(page, url, new_scene, release):
     details.get_by_role('button',name='Уточнить замысел').click()
     expect(page.locator('#booksWriting')).to_be_visible()
     page.click('#booksGenerate')
+    expect(page.locator('#bookSceneConsent')).to_be_visible()
+    assert not new_scene.is_set()
+    page.click('#bookSceneChoices > summary')
+    cutoff=page.locator('#bookSceneSourceList li').filter(has_text='Конец последней принятой части')
+    cutoff.get_by_role('checkbox').uncheck()
+    expect(page.locator('#bookScenePayload')).to_contain_text('"last_accepted": ""')
+    page.click('#bookSceneSend')
     try:
         expect(stage).to_have_text('Пишет сцену…')
         assert new_scene.wait(4)
@@ -67,6 +89,11 @@ def check(page, url, new_scene, release):
     finally:
         release.set()
     expect(stage).to_have_text('Проверь предупреждения')
+    brain.locator('summary').first.click()
+    brain.get_by_role('tab',name='Развитие').click()
+    brain.get_by_role('button',name='Не подошло').click()
+    expect(brain).to_contain_text('Отзыв к этому черновику: Не подошло')
+    brain.locator('summary').first.click()
     node('check').click()
     expect(details).to_contain_text('в каноне «25 хвостов», в черновике «24 хвоста»')
     node('reader').click()
@@ -85,9 +112,14 @@ def check(page, url, new_scene, release):
     expect(details).to_be_hidden()
     node('book').click()
     expect(details).to_contain_text('пока нет принятых частей')
+    expect(page.locator('#bookBrainBody')).to_be_hidden()
+    brain.locator('summary').first.click()
+    expect(brain).to_contain_text('Связей пока нет')
+    expect(brain.locator('.brain-map')).to_have_count(0)
     assert not errors, errors
     for width in (320,390,1440):
         page.set_viewport_size(dict(width=width,height=870))
+        assert brain.evaluate('el=>el.scrollWidth <= el.clientWidth+1'),width
         assert page.locator('#bookRingsSky').evaluate('''el=>{
           const hits=[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
           const box=el.getBoundingClientRect();
