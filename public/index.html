@@ -500,6 +500,13 @@
               <button type="button" id="booksManual" class="books-action">Писать вручную</button>
             </div>
             <p id="booksCloudHint" class="books-hint"></p>
+            <details id="booksSceneMemory" class="books-optional books-scene-panel">
+              <summary>Память сцены</summary>
+              <p class="books-hint">Что движок подберёт из принятых частей для этого указания и точки зрения. Без Cloud.ru.</p>
+              <button id="booksScenePreview" type="button" class="books-action books-quiet">Проверить память</button>
+              <p id="booksSceneStatus" class="books-hint" role="status" hidden></p>
+              <div id="booksSceneResult" class="books-scene-result" hidden></div>
+            </details>
             <article id="booksDraftPage" class="book-page" aria-label="Текст черновика" hidden></article>
             <button type="button" id="booksEditText" class="books-action books-quiet" hidden>Редактировать текст</button>
             <div id="booksManuscript" class="books-manuscript" hidden>
@@ -552,6 +559,16 @@
                   <textarea name="facts" rows="4" spellcheck="false" placeholder="Место встречи: дворцовая библиотека"></textarea>
                 </label>
                 <p>Формат: «что: значение». Факты сохраняются в каноне после принятия части.</p>
+                <details>
+                  <summary>Примеры для памяти сцены</summary>
+                  <ul>
+                    <li>Знает · Мирай · Тайна: знает кто открыл дверь</li>
+                    <li>Не знает · Дочь · Тайна: источник печати</li>
+                    <li>Место · Антон: кузня</li>
+                    <li>Предмет · ключ: у Мирай</li>
+                    <li>Псевдоним · Старшая сестра: Лена</li>
+                  </ul>
+                </details>
               </details>
             </details>
           </form>
@@ -609,6 +626,17 @@
             <h4 id="booksPartsTitle">Принятые части</h4>
             <div id="booksParts"></div>
           </section>
+          <details id="booksSceneImpact" class="books-optional books-scene-panel">
+            <summary>Что затронет правка?</summary>
+            <p class="books-hint">Проверка покажет сцены, которые могут зависеть от правки. Принятый текст не изменится.</p>
+            <label>Принятая часть <select id="booksImpactPart"></select></label>
+            <label>Что планируете изменить
+              <textarea id="booksImpactChange" rows="2" maxlength="4000" placeholder="Например: Мирай не узнаёт, кто открыл дверь."></textarea>
+            </label>
+            <button type="button" id="booksImpactPreview" class="books-action books-quiet">Проверить последствия</button>
+            <p id="booksImpactStatus" class="books-hint" role="status" hidden></p>
+            <div id="booksImpactResult" class="books-scene-result" hidden></div>
+          </details>
           <section aria-labelledby="booksCanonTitle">
             <h4 id="booksCanonTitle">Подтверждённый канон</h4>
             <dl id="booksCanon"></dl>

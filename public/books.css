@@ -131,3 +131,12 @@
 .books-craft-notes h4 { margin: 8px 0 3px; font-size: 13px }
 .books-craft-notes ul { margin: 0 0 5px; padding-inline-start: 20px;
   font-size: 13px; overflow-wrap: anywhere }
+
+.books-scene-panel { margin-block: .7rem; }
+.books-scene-panel label { display: grid; gap: .35rem; margin-block: .55rem; }
+.books-scene-panel p { margin-block: .45rem; }
+.books-scene-result { margin-block: .7rem; overflow-wrap: anywhere; }
+.books-scene-result ul { padding-inline-start: 1.3rem; }
+.books-scene-result li + li { margin-block-start: .65rem; }
+.books-scene-result blockquote { margin: .3rem 0; padding-inline-start: .75rem; border-inline-start: 1px solid currentColor; }
+.books-scene-result .books-action { margin-block-start: .3rem; }
