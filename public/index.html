@@ -479,35 +479,61 @@
       </aside>
       <div id="booksWelcome" class="books-welcome">Выберите роман на полке или создайте новый. У каждой книги свой черновик и канон.</div>
       <section id="booksWorkspace" aria-labelledby="booksTitle" hidden>
-        <h3 id="booksTitle"></h3>
-        <p id="booksPremise"></p>
-        <form id="booksEditor">
-          <div class="books-fields">
-            <label>Глава<input name="chapter" type="number" min="1" max="9999" required></label>
-            <label>Название части<input name="title" maxlength="120" placeholder="Например, Утро во дворце"></label>
-          </div>
-          <label>Что должно произойти<textarea name="prompt" maxlength="4000" rows="3" placeholder="Например: после свадьбы Демокрит собирает первых учеников. Или просто: дальше."></textarea></label>
-          <label>Рукопись · черновик<textarea name="text" maxlength="60000" rows="10" placeholder="Напишите сцену сами или подготовьте черновик через Cloud.ru."></textarea></label>
-          <details id="booksFacts">
-            <summary>Факты для канона</summary>
-            <label>Один факт на строку<textarea name="facts" rows="5" spellcheck="false" placeholder="Семейное положение Антона: женат на Сэйрэйке&#10;Обещание Демокрита: обучить местных инженеров"></textarea></label>
-            <p>Формат: «что: значение». Факты попадут в канон только после принятия части.</p>
+        <div class="books-title-row">
+          <h3 id="booksTitle"></h3>
+          <p id="booksProgress" class="books-progress"></p>
+        </div>
+        <div class="books-tabs" role="tablist" aria-label="Разделы романа">
+          <button type="button" id="booksTabWrite" role="tab" aria-controls="booksWriting" aria-selected="true">Пишем</button>
+          <button type="button" id="booksTabCanon" role="tab" aria-controls="booksRecords" aria-selected="false" tabindex="-1">Части и канон</button>
+          <button type="button" id="booksTabStudio" role="tab" aria-controls="booksStudio" aria-selected="false" tabindex="-1">Редакторская</button>
+        </div>
+        <section id="booksWriting" role="tabpanel" aria-labelledby="booksTabWrite">
+          <form id="booksEditor">
+            <label id="booksPromptLabel">Что дальше?
+              <textarea name="prompt" maxlength="4000" rows="2" placeholder="Например: утром королева зовёт дочь на разговор."></textarea>
+            </label>
+            <div class="books-actions books-first-actions">
+              <button type="button" id="booksGenerate" class="books-action books-primary">Написать часть</button>
+              <button type="button" id="booksManual" class="books-action">Писать вручную</button>
+            </div>
+            <p id="booksCloudHint" class="books-hint"></p>
+            <div id="booksManuscript" class="books-manuscript" hidden>
+              <label>Текст части
+                <textarea name="text" maxlength="60000" rows="10" placeholder="Начните писать."></textarea>
+              </label>
+            </div>
+            <div id="booksConflicts" hidden>
+              <h4>Проверьте изменения канона</h4>
+              <ul id="booksWarnings"></ul>
+              <label class="books-check"><input id="booksConfirm" type="checkbox"> Принимаю перечисленные изменения канона</label>
+            </div>
+            <div id="booksDraftActions" class="books-actions" hidden>
+              <button type="button" id="booksAccept" class="books-action books-primary" disabled>Принять часть</button>
+              <button type="submit" id="booksSave" class="books-action books-quiet">Сохранить черновик</button>
+            </div>
+            <p id="booksDraftState" class="books-draft-state" aria-live="polite"></p>
+            <details id="booksOptions" class="books-optional">
+              <summary>Номер главы, название и факты</summary>
+              <div class="books-fields">
+                <label>Глава<input name="chapter" type="number" min="1" max="9999" required></label>
+                <label>Название части<input name="title" maxlength="120" placeholder="Необязательно"></label>
+              </div>
+              <details id="booksFacts">
+                <summary>Факты для канона <span id="booksFactCount"></span></summary>
+                <label>Один факт на строку
+                  <textarea name="facts" rows="4" spellcheck="false" placeholder="Место встречи: дворцовая библиотека"></textarea>
+                </label>
+                <p>Формат: «что: значение». Факты сохраняются в каноне после принятия части.</p>
+              </details>
+            </details>
+          </form>
+          <details id="booksPremiseDetails" class="books-optional" hidden>
+            <summary>Задумка романа</summary>
+            <p id="booksPremise"></p>
           </details>
-          <div id="booksConflicts" hidden>
-            <h4>Проверьте изменения канона</h4>
-            <ul id="booksWarnings"></ul>
-            <label class="books-check"><input id="booksConfirm" type="checkbox"> Принимаю перечисленные изменения канона</label>
-          </div>
-          <p id="booksDraftState" class="books-draft-state"></p>
-          <div class="books-actions">
-            <button type="submit" class="books-action">Сохранить черновик</button>
-            <button type="button" id="booksGenerate" class="books-action">Написать через Cloud.ru</button>
-            <button type="button" id="booksAccept" class="books-action books-primary" disabled>Принять часть</button>
-          </div>
-          <p id="booksCloudHint">Ручное редактирование не отправляет рукопись в облако.</p>
-        </form>
-        <details id="booksStudio" class="books-studio">
-          <summary><strong>Редакторская</strong> <span>Сюжет, герои, текст</span></summary>
+        </section>
+        <section id="booksStudio" class="books-studio" role="tabpanel" aria-labelledby="booksTabStudio" hidden>
           <div class="studio-content">
             <p class="studio-note">Разбор не меняет рукопись и канон. Редактор задаёт вопросы и предлагает варианты, окончательное решение за автором.</p>
             <p id="studioStatus" role="status" aria-live="polite"></p>
@@ -515,6 +541,7 @@
             <div class="studio-tools">
               <label>Инструмент<select id="studioMode"></select></label>
               <p id="studioDescription" class="studio-note"></p>
+              <button type="button" id="studioGoWrite" class="books-action books-quiet">Перейти к тексту и выделить фрагмент</button>
               <label id="studioFocusRow">На что обратить внимание <span>(необязательно)</span>
                 <input id="studioFocus" maxlength="1600" placeholder="Например: Мирай слишком рано догадалась о тайне">
               </label>
@@ -535,7 +562,7 @@
             </section>
             <div id="studioProtection" class="studio-protection" hidden>
               <h4>Строки, которые нельзя менять</h4>
-              <p class="studio-note">Выдели строку в рукописи выше, затем закрепи её. Защита действует в этом романе.</p>
+              <p class="studio-note">Выдели строку во вкладке «Пишем», затем вернись сюда и закрепи её. Защита действует в этом романе.</p>
               <div class="books-actions">
                 <button type="button" id="studioLock" class="books-action">Защитить выделенное</button>
                 <button type="button" id="studioCheck" class="books-action">Проверить черновик локально</button>
@@ -549,8 +576,8 @@
               <div id="studioHistory"></div>
             </details>
           </div>
-        </details>
-        <div class="books-records">
+        </section>
+        <div class="books-records" id="booksRecords" role="tabpanel" aria-labelledby="booksTabCanon" hidden>
           <section aria-labelledby="booksPartsTitle">
             <h4 id="booksPartsTitle">Принятые части</h4>
             <div id="booksParts"></div>

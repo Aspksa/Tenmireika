@@ -97,10 +97,21 @@ def generate(current, draft, completion, keep=()):
     canon = {k:v['value'] for k,v in current['canon'].items()}
     if len(json.dumps(canon,ensure_ascii=False)) > 24000:
         raise BookError(400,'Канон не помещается в контекст модели. Черновик можно продолжить вручную.')
-    context = dict(title=current['book']['title'],premise=current['book']['premise'],
+    premise = current['book']['premise']
+    prompt = draft['prompt']
+    if not prompt:
+        if draft['text']:
+            prompt = 'Предложи новую версию текущего черновика, сохранив ход сцены и установленные факты.'
+        elif last:
+            prompt = 'Продолжи с последней принятой части.'
+        elif premise:
+            prompt = 'Начни первую часть по задумке романа. Покажи одну начальную сцену, не пересказывай всю историю.'
+        else:
+            raise BookError(400,'Напиши в поле «Что дальше?» хотя бы одно предложение о первой сцене.')
+    context = dict(title=current['book']['title'],premise=premise,
                    chapter=draft['chapter'], canon=canon,
                    last_accepted=last['text'][-7000:] if last else '',
-                   draft=draft['text'][:6000], author_prompt=draft['prompt'] or 'Продолжи с последней принятой части.')
+                   draft=draft['text'][:6000], author_prompt=prompt)
     if keep:
         context['protected_excerpts'] = keep
     instructions = (
@@ -153,14 +164,19 @@ def handle(db, data, completion=None):
             db.execute('INSERT INTO novels(id,title,premise) VALUES(?,?,?)',
                        (ident,field(data,'title',120,required=True),field(data,'premise',4000)))
         return state(db,ident)
-    if action not in ('get','save','generate','accept','capture'):
+    if action not in ('get','save','generate','accept','acceptEdited','capture'):
         raise BookError(400,'Неизвестная команда для романа.')
     ident = field(data,'id',32,required=True)
     current = state(db,ident)
     if action=='get':
         return current
     ensure_revision(current,data.get('revision'))
+    if action=='acceptEdited':
+        version = data.get('book_version')
+        if type(version) is not int or version != current['book']['version']:
+            raise BookError(409,'Роман уже изменился. Открой свежую версию перед принятием части.')
     draft = None
+    editing = action in ('save','acceptEdited')
     if action=='capture':
         # Capture adds an author's note, never rewrites an existing scene or its canon.
         note = field(data,'note',4000,required=True)
@@ -170,7 +186,7 @@ def handle(db, data, completion=None):
         if len(joined)>4000:
             raise BookError(400,'В задумке уже много текста. Откройте черновик и освободите место перед добавлением.')
         draft['prompt'] = joined
-    if action in ('save','generate'):
+    if editing or action=='generate':
         from book_editor import lines, missing_locks
         draft = draft_fields(data,current)
         if action=='generate':
@@ -187,9 +203,9 @@ def handle(db, data, completion=None):
             if missing_locks(db,ident,before,draft['text']):
                 raise BookError(409,'Модель изменила защищённый фрагмент. Старый черновик не перезаписан.')
         previous = current['draft'] or {}
-        if action=='save' and missing_locks(db,ident,previous.get('text',''),draft['text']):
+        if editing and missing_locks(db,ident,previous.get('text',''),draft['text']):
             raise BookError(409,'Черновик меняет защищённый фрагмент. Сначала снимите защиту, если это задумано.')
-        if action=='save' and previous.get('facts')==draft['facts']:
+        if editing and previous.get('facts',{})==draft['facts']:
             if previous.get('text')==draft['text']:
                 draft['warnings'] = previous.get('review_notes',[])
             elif previous.get('review_notes') or previous.get('generated'):
@@ -197,13 +213,19 @@ def handle(db, data, completion=None):
         draft['generated'] = action=='generate' or bool(previous.get('generated'))
         draft['review_notes'] = draft['warnings']
         draft['warnings'] = conflicts(current['canon'],draft['facts']) + draft['review_notes']
+    if action=='acceptEdited' and not draft['text']:
+        raise BookError(400,'Сначала напиши текст части.')
+    # An edited draft may create new warnings even if the old version was reviewed.
+    # Save the new draft, but do not apply its facts until the new warnings are visible.
+    needs_confirmation = action=='acceptEdited' and bool(draft['warnings'])
+    acceptance = action=='accept' or (action=='acceptEdited' and not needs_confirmation)
     with db:
         db.execute('BEGIN IMMEDIATE')
         version = db.execute('SELECT version FROM novels WHERE id=?',(ident,)).fetchone()[0]
         if version != current['book']['version']:
             raise BookError(409,'Роман изменился. Откройте свежую версию перед сохранением.')
-        if action=='accept':
-            accepted = current['draft']
+        if acceptance:
+            accepted = draft if action=='acceptEdited' else current['draft']
             if not accepted or not accepted['text']:
                 raise BookError(400,'Сначала сохраните черновик с текстом.')
             if accepted['warnings'] and data.get('confirm_conflicts') is not True:
@@ -221,4 +243,7 @@ def handle(db, data, completion=None):
             db.execute('INSERT OR REPLACE INTO novel_drafts VALUES(?,?)',
                        (ident,json.dumps(draft,ensure_ascii=False)))
         db.execute('UPDATE novels SET version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=?',(ident,))
-    return state(db,ident)
+    result = state(db,ident)
+    if needs_confirmation:
+        result['needs_confirmation'] = True
+    return result

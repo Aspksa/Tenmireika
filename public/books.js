@@ -3,6 +3,42 @@ const booksEditor = $('booksEditor');
 const booksFields = booksEditor.elements;
 let booksShelf = [], booksCurrent = null, booksSaved = '', booksBusy = false;
 let novelGenerationId = null;
+const booksTabs = [['booksTabWrite','booksWriting'], ['booksTabCanon','booksRecords'], ['booksTabStudio','booksStudio']];
+let manualOpen = false;
+function booksSwitchTab(tab, focus = false) {
+  for (const [button, panel] of booksTabs) {
+    const active = button===tab;
+    $(button).setAttribute('aria-selected',String(active));
+    $(button).tabIndex = active ? 0 : -1;
+    $(panel).hidden = !active;
+  }
+  if (focus) $(tab).focus();
+  if (tab==='booksTabStudio') studioLoad();
+}
+for (const [tab] of booksTabs) {
+  $(tab).onclick = () => booksSwitchTab(tab);
+  $(tab).onkeydown = event => {
+    const index = booksTabs.findIndex(([id])=>id===tab);
+    const next = ({ArrowLeft:(index+2)%3,ArrowRight:(index+1)%3,Home:0,End:2})[event.key];
+    if (next===undefined || booksBusy) return;
+    event.preventDefault();
+    booksSwitchTab(booksTabs[next][0],true);
+  };
+}
+function booksOpenManuscript() {
+  manualOpen = true;
+  booksSyncActions();
+  const field = booksFields.namedItem('text');
+  requestAnimationFrame(() => {
+    if (!booksRoom.open || $('booksWriting').hidden) return;
+    field.focus({preventScroll:true});
+    field.scrollIntoView({block:'nearest'});
+  });
+}
+function booksValidate() {
+  if (!booksFields.namedItem('chapter').validity.valid) $('booksOptions').open = true;
+  return booksEditor.reportValidity();
+}
 function novelRoute(kind,result,message,extra={}) {
   if (!result?.book?.id) return;
   document.dispatchEvent(new CustomEvent('novel-route',{detail:{
@@ -35,19 +71,41 @@ function booksSyncActions() {
   booksEditor.querySelectorAll('button, input, textarea').forEach(item => item.disabled = booksBusy);
   $('booksCreate').querySelectorAll('button, input, textarea').forEach(item => item.disabled = booksBusy);
   $('booksList').querySelectorAll('button').forEach(item => item.disabled = booksBusy);
-  $('booksGenerate').disabled = booksBusy || !preferences?.hasKey;
-  $('booksCloudHint').textContent = preferences?.hasKey
-    ? 'Ручное редактирование остаётся на ПК. В Cloud.ru данные уходят только после подтверждения генерации.'
-    : 'Cloud.ru не настроен. Редактор, сохранение и канон работают без ключа.';
-  const warnings = booksCurrent?.draft?.warnings || [];
+  for (const [tab] of booksTabs) $(tab).disabled = booksBusy;
+  const hasCloud = !!preferences?.hasKey;
+  const draft = booksCurrent?.draft;
+  const prose = !!booksFields.namedItem('text').value.trim();
+  const premise = !!booksCurrent?.book.premise?.trim();
+  const first = !booksCurrent?.parts.length;
+  const hasPrompt = !!booksFields.namedItem('prompt').value.trim();
+  $('booksGenerate').disabled = booksBusy || !hasCloud;
+  $('booksGenerate').hidden = !hasCloud;
+  $('booksGenerate').textContent = prose ? 'Переписать часть' : 'Написать часть';
+  $('booksGenerate').classList.toggle('books-primary',!prose);
+  $('booksManual').hidden = manualOpen || prose;
+  $('booksManual').classList.toggle('books-primary',!hasCloud);
+  $('booksManuscript').hidden = !(manualOpen || prose);
+  $('booksDraftActions').hidden = !(manualOpen || prose || dirty);
+  $('booksSave').disabled = booksBusy || !dirty;
+  $('booksCloudHint').textContent = !hasCloud
+    ? 'Чтобы писать с моделью, настройте Cloud.ru в проекте.'
+    : first && premise && !hasPrompt && !prose
+      ? 'Можно оставить пустым: начнём по сохранённой задумке.'
+      : !first && !hasPrompt && !prose ? 'Можно оставить пустым: продолжим с принятой части.' : '';
+  $('booksCloudHint').hidden = !$('booksCloudHint').textContent;
+  const warnings = draft?.warnings || [];
   const needConfirmation = warnings.length > 0;
-  $('booksConflicts').hidden = dirty || !needConfirmation;
-  $('booksAccept').disabled = booksBusy || dirty || !booksCurrent?.draft?.text?.trim() ||
-    (needConfirmation && !$('booksConfirm').checked);
+  $('booksConflicts').hidden = !needConfirmation;
+  $('booksConfirm').disabled = booksBusy || dirty;
+  if (dirty) $('booksConfirm').checked = false;
+  $('booksAccept').disabled = booksBusy || !prose ||
+    (!dirty && needConfirmation && !$('booksConfirm').checked);
+  $('booksAccept').hidden = !prose;
   studioSync();
   $('booksDraftState').textContent = !booksCurrent ? '' : dirty
     ? 'Есть несохранённые изменения.'
-    : booksCurrent.draft ? 'Черновик сохранён на компьютере.' : 'Новая часть. Канон пока не изменён.';
+    : prose ? 'Черновик сохранён на ПК. Канон ещё не изменён.'
+    : '';
 }
 async function booksTask(work) {
   if (booksBusy) return;
@@ -89,6 +147,9 @@ function booksShow(result) {
   booksCurrent = result;
   if (!wasSameBook) {
     studioReset();
+    booksSwitchTab('booksTabWrite');
+    $('booksPremiseDetails').open = false;
+    $('booksOptions').open = false;
     novelRoute('select',result,draft ? 'Черновик сохранён на ПК.' : 'Роман открыт.');
   }
   else studioClearPreview();
@@ -97,7 +158,10 @@ function booksShow(result) {
   $('booksTitle').textContent = book.title;
   $('booksTitle').tabIndex = -1;
   $('booksPremise').textContent = book.premise || '';
-  $('booksPremise').hidden = !book.premise;
+  $('booksPremiseDetails').hidden = !book.premise;
+  const partCount = parts.length;
+  $('booksProgress').textContent = 'Глава '+(draft?.chapter ?? parts.at(-1)?.chapter ?? 1)
+    +' · принято частей: '+partCount;
   try { localStorage.setItem('tenmireika.books.last',String(book.id)); } catch {}
   const previous = parts.at(-1);
   const values = {
@@ -110,7 +174,9 @@ function booksShow(result) {
   const warnings = draft?.warnings || [];
   $('booksWarnings').replaceChildren(...warnings.map(text=>element('li',text)));
   $('booksConfirm').checked = false;
-  $('booksFacts').open = !!(warnings.length || values.facts);
+  manualOpen = !!values.text;
+  $('booksFactCount').textContent = values.facts ? '('+Object.keys(draft.facts).length+')' : '';
+  if (!wasSameBook || !draft) $('booksFacts').open = false;
   const list = $('booksParts');
   list.replaceChildren();
   if (!parts.length) list.append(element('p','Принятых частей пока нет.'));
@@ -149,8 +215,9 @@ function booksPayload() {
           facts:Object.fromEntries(entries),revision:booksCurrent.draft?.revision};
 }
 function focusNovelNode(node) {
+  booksSwitchTab(node==='canon' ? 'booksTabCanon' : 'booksTabWrite');
   const panel = node==='canon' ? $('booksCanonTitle') :
-    node==='engine' ? $('booksGenerate') : booksFields.namedItem('prompt');
+    node==='engine' && preferences?.hasKey ? $('booksGenerate') : booksFields.namedItem('prompt');
   if (node==='canon') panel.tabIndex = -1;
   panel.scrollIntoView({block:'center'});
   panel.focus({preventScroll:true});
@@ -169,6 +236,7 @@ async function openBooksRoom(preferredId=null,node=null) {
   $('booksLayout').hidden = !serverMode;
   $('booksOffline').hidden = serverMode;
   if (!serverMode || booksBusy) return;
+  booksSwitchTab('booksTabWrite');
   await booksTask(async () => {
     ({books:booksShelf} = await api('books',{action:'list'}));
     let last = preferredId || booksCurrent?.book.id;
@@ -210,6 +278,7 @@ $('booksCreate').onsubmit = event => {
     booksFields.namedItem('prompt').focus();
   });
 };
+$('booksManual').onclick = booksOpenManuscript;
 booksEditor.oninput = () => { studioClearPreview(); booksSyncActions(); };
 $('booksConfirm').onchange = booksSyncActions;
 booksEditor.onsubmit = event => {
@@ -220,8 +289,11 @@ booksEditor.onsubmit = event => {
   });
 };
 $('booksGenerate').onclick = () => {
-  if (!booksEditor.reportValidity() || booksBusy) return;
-  if (!window.confirm('В выбранную модель Cloud.ru будут отправлены указание, выбранные отрывки, черновик и канон только этого романа. Запрос может быть платным. Продолжить?')) return;
+  if (booksBusy || !booksValidate()) return;
+  const replacing = !!booksFields.namedItem('text').value.trim();
+  const scope = 'В Cloud.ru уйдут указание, фрагменты и канон только этого романа. Запрос может быть платным.';
+  const effect = replacing ? ' При успешной генерации текущий черновик будет заменён. Принятые части не изменятся.' : '';
+  if (!window.confirm(scope+effect+' Продолжить?')) return;
   booksTask(async () => {
     const payload = booksPayload();
     const starting = booksCurrent;
@@ -235,7 +307,8 @@ $('booksGenerate').onclick = () => {
       const notes = result.draft.warnings || [];
       if (notes.length) novelRoute('conflict',result,'Движок вернул черновик с предупреждениями · '+notes.length+'. Канон не изменён.');
       else novelRoute('draft',result,'Движок вернул черновик. Канон не изменён.');
-      booksReport('Черновик готов. Проверьте текст и факты перед принятием.');
+      booksReport('Черновик готов. Прочитайте его и примите, если всё подходит.');
+      if (booksRoom.open) booksOpenManuscript();
     } catch (error) {
       novelRoute('error',starting,'Черновик не обновлён. '+error.message);
       throw error;
@@ -245,19 +318,29 @@ $('booksGenerate').onclick = () => {
   });
 };
 $('booksAccept').onclick = () => {
-  const draft = booksCurrent?.draft;
-  if (!draft || booksDirty()) return;
-  const confirm_conflicts = $('booksConfirm').checked;
+  if (booksBusy || !booksFields.namedItem('text').value.trim() || !booksValidate()) return;
+  const dirty = booksDirty();
+  const confirmed = !dirty && $('booksConfirm').checked;
   booksTask(async () => {
     const starting = booksCurrent;
     const before = starting.canon;
     try {
-      const result = await api('books',{action:'accept',id:starting.book.id,revision:draft.revision,confirm_conflicts});
-      const old = new Map(Object.entries(before).map(([k,v])=>[k.toLocaleLowerCase('ru').replaceAll('ё','е'),v.value]));
-      const count = Object.entries(draft.facts || {}).filter(([k,v])=>old.get(k.toLocaleLowerCase('ru').replaceAll('ё','е'))!==v).length;
+      const result = dirty
+        ? await api('books',{action:'acceptEdited',...booksPayload(),book_version:starting.book.version,confirm_conflicts:false})
+        : await api('books',{action:'accept',id:starting.book.id,revision:starting.draft.revision,confirm_conflicts:confirmed});
       booksShow(result);
+      if (result.needs_confirmation) {
+        novelRoute('conflict',result,'Перед принятием проверьте изменения. Канон не изменён.');
+        booksReport('Черновик сохранён. Проверьте предупреждения перед принятием.');
+        $('booksConflicts').scrollIntoView({block:'nearest'});
+        requestAnimationFrame(()=>$('booksConfirm').focus({preventScroll:true}));
+        return;
+      }
+      const old = new Map(Object.entries(before).map(([k,v])=>[k.toLocaleLowerCase('ru').replaceAll('ё','е'),v.value]));
+      const count = Object.entries(result.canon).filter(([k,v])=>old.get(k.toLocaleLowerCase('ru').replaceAll('ё','е'))!==v.value).length;
       novelRoute('accepted',result,'Часть принята · новых или изменённых фактов: '+count+'.',{factCount:count});
       booksReport('Часть принята. Канон романа обновлён.');
+      booksFields.namedItem('prompt').focus();
     } catch (error) {
       novelRoute('error',starting,'Часть не принята. '+error.message);
       throw error;
@@ -266,7 +349,7 @@ $('booksAccept').onclick = () => {
 };
 
 let studioId = null, studioState = null, studioPreviewData = null, studioReplacement = null;
-const studioDetails = $('booksStudio'), studioSelect = $('studioMode'), studioText = booksFields.namedItem('text');
+const studioSelect = $('studioMode'), studioText = booksFields.namedItem('text');
 const studioButtonIds = ['studioPreview','studioRun','studioCancel','studioLock','studioCheck'];
 const studioMode = () => studioState?.modes?.find(mode=>Number(mode.id)===Number(studioSelect.value));
 const studioSelection = () => studioText.value.slice(studioText.selectionStart,studioText.selectionEnd);
@@ -286,7 +369,6 @@ function studioReset() {
   studioReplacement = null;
   studioClearPreview();
   studioStatus('');
-  studioDetails.open = false;
   studioSelect.replaceChildren();
   $('studioReport').replaceChildren();
   $('studioLocks').replaceChildren();
@@ -305,6 +387,8 @@ function studioSync() {
   $('studioFocusRow').hidden = blind || protection;
   $('studioProtection').hidden = !protection;
   $('studioPreview').hidden = protection;
+  $('studioGoWrite').hidden = blind;
+  $('studioGoWrite').disabled = booksBusy;
   $('studioDescription').textContent = mode?.description || '';
   $('studioSelection').textContent = protection ? '' : blind
     ? 'Читатель увидит только принятые части. Черновик, замысел и канон не передаются.'
@@ -432,20 +516,26 @@ function studioApply() {
     if (missing?.length) throw new Error('Правка задевает защищённые строки. Черновик не изменён.');
     if (studioText.value!==proposal.text) throw new Error('Черновик изменился. Запусти разбор снова.');
     studioText.value = next;
+    booksSwitchTab('booksTabWrite');
+    booksOpenManuscript();
     studioText.setSelectionRange(start,start+proposal.value.length);
     studioReplacement = null;
     studioClearPreview();
     $('studioApply')?.remove();
-    studioStatus('Фрагмент заменён только в редакторе. Сохрани черновик, чтобы оставить эту правку.');
+    booksReport('Заменён только выбранный фрагмент. Сохраните черновик или примите часть.');
   });
 }
-studioDetails.addEventListener('toggle',()=>{
-  if (!studioDetails.open || !booksCurrent || studioId===booksCurrent.book.id) return;
+function studioLoad() {
+  if (!booksCurrent || studioId===booksCurrent.book.id) return;
   studioTask(async id=>{
     studioRender(await api('books',{action:'editor',id}));
     studioId = id;
   });
-});
+}
+$('studioGoWrite').onclick = () => {
+  booksSwitchTab('booksTabWrite');
+  booksOpenManuscript();
+};
 studioSelect.onchange = () => { studioClearPreview(); studioSync(); };
 $('studioFocus').oninput = () => { studioClearPreview(); studioSync(); };
 studioText.addEventListener('select',studioSync);

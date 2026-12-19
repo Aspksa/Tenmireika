@@ -69,6 +69,44 @@ class BookWorkshop(unittest.TestCase):
         self.assertEqual(self.request('get',id=first)['draft'],saved['draft'])
         model.assert_not_called()
 
+    @patch('server.completion')
+    def test_begin_first_scene_from_saved_premise(self, model):
+        first=self.request('create',title='Тихая река',premise='Мельница просыпается раньше деревни.')
+        other=self.request('create',title='Другой роман')['book']['id']
+        self.request('generate',id=other,cloud=True,status=400)
+        model.assert_not_called()
+        model.return_value=json.dumps({'title':'Рассвет','text':'Скрипнуло колесо.','facts':{}})
+        result=self.request('generate',id=first['book']['id'],prompt='',cloud=True)
+        sent=json.loads(model.call_args.args[2][-1]['content'])
+        self.assertIn('первую часть',sent['author_prompt'])
+        self.assertEqual(sent['premise'],'Мельница просыпается раньше деревни.')
+        self.assertEqual(result['draft']['text'],'Скрипнуло колесо.')
+        self.assertEqual(result['draft']['prompt'],'')
+        self.assertFalse(result['parts'])
+
+    def test_accept_edited_text_and_new_conflicts_in_one_step(self):
+        first=self.request('create',title='Река')
+        a=first['book']['id']
+        data=dict(id=a,book_version=first['book']['version'],chapter=1,text='Она молчала.',
+                  facts={'Анна — знание':'тайна не раскрыта'})
+        accepted=self.request('acceptEdited',**data)
+        self.assertEqual(accepted['parts'][0]['text'],'Она молчала.')
+        self.assertIsNone(accepted['draft'])
+        self.request('acceptEdited',**data,status=409)
+        self.assertEqual(len(self.request('get',id=a)['parts']),1)
+        second=self.request('acceptEdited',id=a,book_version=accepted['book']['version'],chapter=1,
+                            text='Она каждый раз говорила о тайне.',facts={'Анна — знание':'тайна раскрыта'},
+                            confirm_conflicts=True)
+        self.assertTrue(second['needs_confirmation'])
+        self.assertIn('тайна не раскрыта',second['draft']['warnings'][0])
+        self.assertEqual(len(second['parts']),1)
+        self.assertEqual(second['canon']['Анна — знание']['value'],'тайна не раскрыта')
+        revision=second['draft']['revision']
+        self.request('accept',id=a,revision=revision,status=409)
+        final=self.request('accept',id=a,revision=revision,confirm_conflicts=True)
+        self.assertEqual(len(final['parts']),2)
+        self.assertEqual(final['canon']['Анна — знание']['value'],'тайна раскрыта')
+
     def test_shelf_editor_canon_and_restart(self):
         a = self.request('create',title='Сэйрэйка',premise='Лесная столица')['book']['id']
         b = self.request('create',title='Миюна')['book']['id']

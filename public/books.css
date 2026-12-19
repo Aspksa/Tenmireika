@@ -81,3 +81,33 @@
 #studioLocks li { padding: 5px 0; overflow-wrap: anywhere }
 #studioLocks button { margin-left: 9px }
 .studio-archive button { justify-content: flex-start; text-align: left; overflow-wrap: anywhere; white-space: normal }
+
+/* The writing desk starts with one prompt, not all the workshop controls. */
+.books-title-row { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 18px; row-gap: 2px }
+.books-title-row #booksTitle { margin: 0; font-size: clamp(24px, 3.2vw, 39px); line-height: 1.15 }
+.books-progress { color: var(--book-muted); font: 12px/1.35 system-ui,sans-serif; margin: 0 }
+.books-tabs { display: flex; gap: 5px; flex-wrap: wrap; border-bottom: 1px solid var(--book-line); margin: 13px 0 17px; padding-bottom: 5px }
+.books-tabs button { padding: 6px 11px; height: auto; min-height: 38px; border-radius: 6px; color: var(--book-muted); font-weight: 500; text-align: center }
+.books-tabs button[aria-selected=true] { background: #193442; color: #d3f2ef; font-weight: 700 }
+.books-tabs button:focus-visible, #booksRoom summary:focus-visible { outline: 2px solid #a9ddf7; outline-offset: 3px }
+.books-optional { border-top: 1px solid var(--book-line); padding: 4px 0 0; color: var(--book-muted) }
+.books-optional > summary, #booksFacts > summary { color: var(--book-muted); font-size: 13px; font-weight: 500 }
+#booksPremiseDetails { margin-top: 4px }
+#booksPremise { margin: 0 0 13px; max-height: 190px; overflow: auto; font-size: 14px; line-height: 1.55 }
+#booksEditor { margin-top: 0; gap: 10px }
+#booksEditor textarea[name=prompt] { min-height: 67px; line-height: 1.43 }
+#booksEditor textarea[name=text] { min-height: 225px }
+.books-first-actions { margin-top: -1px }
+#booksRoom #booksGenerate.books-primary, #booksRoom #booksAccept.books-primary { background: #27605d; border-color: #45837d; color: #effff7 }
+.books-quiet { background: transparent; border-color: transparent; color: var(--book-muted) }
+.books-hint, #booksDraftState { margin: 0; font-size: 12px; line-height: 1.4 }
+#booksStatus:empty, #booksError:empty, #booksDraftState:empty { display: none }
+.books-studio, .books-records { margin-top: 0; border-top: 0; padding-top: 0 }
+#booksNew > summary { width: fit-content }
+#booksList { max-height: min(52dvh, 390px); overflow: auto }
+@media (max-width: 740px) {
+  #booksList { max-height: 113px }
+  .books-tabs { margin-bottom: 12px }
+  .books-tabs button { flex: 1 1 auto; min-height: 42px; padding-inline: 8px; font-size: 12px }
+  #booksEditor textarea[name=text] { min-height: 190px; padding: 11px }
+}
