@@ -44,6 +44,8 @@
 #vkChart svg { height: 110px; width: 100%; overflow: visible }
 #vkChart small { display: flex; justify-content: space-between; margin-top: 7px }
 #vkSummary:empty { display: none }
+#vkForm #askVk { width: 100%; margin-top: 14px; background: #123333; color: var(--mint); border: 1px solid #30635a; height: auto; min-height: 40px }
+#vkForm #askVkHint { color: #a4b8cb; margin: 6px 0; font-size: 12px; line-height: 1.4 }
 #vkSummary strong { font-size: 16px }
 #vkAdvanced, #vkAudience, .vk-bottom, #vkCredentials { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 17px }
 #vkAdvanced summary { cursor: pointer; font-size: 14px; color: #9dcaff }

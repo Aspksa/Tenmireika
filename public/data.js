@@ -19,7 +19,7 @@ const sections = [
   ['Личность', '#f695cd', 'Имя|Роль|Характер|Стиль общения|Формат ответов|Правила', 3, 15, 'Выберите имя и характер помощника и проверьте, как он объясняет сложную тему.'],
   ['ВК', '#70aaff', 'ВКонтакте|Сообщества|Подписчики|Интересы|Лунная аналитика|Статистика ВК', 6, 4, 'Подготовьте план из трёх публикаций для сообщества ВКонтакте.']
 ].map(([name, color, topics, a, b, idea], index) => ({
-  name, color, topics: topics.split('|'), related: [a,b], idea, index
+  name, color, topics: topics.split('|'), learned: [], related: [a,b], idea, index
 }));
 
 const vkSection = sections.find(s => s.name === 'ВК');

@@ -35,7 +35,7 @@ const query = $('query');
 const storageKey = 'tenmireika.chats.v1';
 let chats = [], current, attachment;
 const serverMode = document.body.dataset.server === 'local';
-let cloudModel, preferences, busy = false;
+let cloudModel, preferences, chunkSize, busy = false;
 let persona = Object.fromEntries(new FormData($('personaForm')));
 let vk = {groups:[], limit:100};
 const personaKey = 'tenmireika.persona.v1';
@@ -46,7 +46,7 @@ function notice(text) {
 }
 function setBusy(value) {
   busy = value;
-  for (const id of ['settings','mode','new','history','send','discuss','configureSection','query','attach','remove']) {
+  for (const id of ['settings','mode','new','history','send','discuss','configureSection','query','attach','remove','readWithAI']) {
     $(id).disabled = value;
   }
   document.querySelectorAll('#suggestions button').forEach(button => button.disabled = value);
@@ -67,6 +67,8 @@ async function api(path, body) {
 function applySettings({model, selectedModel, hasKey, savedKey, windows, readError}) {
   preferences = {selectedModel, hasKey, savedKey, windows, readError};
   cloudModel = model;
+  $('readWithAI').checked = false;
+  updateAttachment();
   $('mode').hidden = false;
   $('mode').textContent = model ? 'Cloud.ru' : 'Локально';
   $('mode').title = model ? model + ' · Настройки проекта' : 'Настройки проекта';
@@ -76,6 +78,8 @@ async function initializeChat() {
     setBusy(true);
     try {
       const state = await api('state');
+      chunkSize = state.chunkSize;
+      applyTopics(state.topics);
       chats = state.chats;
       persona = state.persona;
       vk = state.vk;
@@ -92,6 +96,7 @@ async function initializeChat() {
     try {
       persona = JSON.parse(localStorage.getItem(personaKey)) || persona;
       chats = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      applyTopics(JSON.parse(localStorage.getItem(topicStorage) || '[]'));
     } catch { /* The static demo also works without persistent storage. */ }
   }
   current = chats[0];
@@ -167,7 +172,7 @@ function browse(search) {
     if (!term) $('results').append(buttonFor('Вся карта', () => selectResult(null)));
     const matches = [];
     for (const section of sections) {
-      for (const name of [section.name, ...section.topics]) {
+      for (const name of [section.name, ...allTopics(section)]) {
         const value = normalize(name);
         if (!term && name !== section.name) continue;
         if (!value.includes(term)) continue;
@@ -184,7 +189,7 @@ function browse(search) {
 $('sectionInfo').onclick = () => {
   $('sectionName').textContent = selected.name;
   $('details').style.setProperty('--accent', selected.color);
-  $('topicList').replaceChildren(...selected.topics.map(topic => element('li', topic)));
+  drawTopics();
   $('sectionIdea').textContent = selected.idea;
   $('relatedSections').replaceChildren(...selected.related.map(index => {
     const section = sections[index];
@@ -233,7 +238,7 @@ function overview(section) {
     links:sections
   };
   return {
-    text:'Раздел «'+section.name+'» включает следующие темы.\n\n'+section.topics.map(t => '•  '+t).join('\n')+'\n\nСвязанные разделы',
+    text:'Раздел «'+section.name+'» включает следующие темы.\n\n'+allTopics(section).map(t => '•  '+t).join('\n')+'\n\nСвязанные разделы',
     links:section.related.map(i=>sections[i])
   };
 }
@@ -241,7 +246,7 @@ function findSections(text) {
   const words = normalize(text).match(/[a-zа-я0-9]{2,}/g) || [];
   const matches = term => normalize(term).split(' ').some(word =>
     words.some(w => w === word || (word.length >= 5 && w.startsWith(word.slice(0, Math.max(5,word.length-2))))));
-  return sections.filter(s => matches(s.name) || s.topics.some(matches));
+  return sections.filter(s => matches(s.name) || allTopics(s).some(matches));
 }
 function reply(question, file) {
   const q = normalize(question);
@@ -314,7 +319,7 @@ function displayChat() {
 function clearDraft() {
   query.value = '';
   query.style.height = '';
-  $('remove').click();
+  removeAttachment();
 }
 function mapContext() {
   const relevant = selected ? [selected,...selected.related.map(i=>sections[i])] : sections;
@@ -323,7 +328,41 @@ function mapContext() {
     '. Связи — ' + section.related.map(i => sections[i].name).join(', ')
   )].join('\n');
 }
-async function send(text, fromComposer = false) {
+function previewSource(file, question, turn) {
+  const isVk = file.kind === 'vk';
+  const size = Array.from(file.content).length;
+  const parts = isVk ? 1 : Math.ceil(size/chunkSize);
+  $('reviewName').textContent = file.name;
+  $('reviewInfo').textContent = isVk ?
+    'Из отчёта передаются только даты и числовые показатели. Название и ID группы остаются на компьютере.' :
+    'Модель получит имя и весь текст файла. Проверьте, нет ли в нём секретных данных.';
+  const preview = $('preview');
+  preview.classList.toggle('report',isVk);
+  if (isVk) {
+    const [head,...rows] = file.grid;
+    preview.replaceChildren(element('div',question.text), element('p',file.explanation), table(head,rows));
+  } else {
+    preview.textContent = question.text+'\n\n'+file.content;
+  }
+  $('reviewCost').textContent = cloudModel+' · '+(parts === 1 ? '1 запрос' :
+    'Запросов — '+(parts+1)+'. Файл разбивается на части, итоговый ответ строится по выжимкам.')+
+    '. Cloud.ru может взимать плату.';
+  const review = $('review');
+  $('reviewCancel').onclick = $('reviewClose').onclick = () => review.close();
+  $('reviewSend').onclick = () => {
+    review.close();
+    turn.source = {kind:file.kind,content:file.content,approved:true};
+    submitTurn(turn, question, true);
+  };
+  review.onclose = () => {
+    $('preview').textContent = '';
+    $('reviewName').textContent = '';
+    $('reviewSend').onclick = null;
+  };
+  review.showModal();
+  $('preview').scrollTop = 0;
+}
+function send(text, fromComposer = false) {
   if (busy) return;
   // Quick questions never consume the pending draft or its file.
   const file = fromComposer ? attachment : null;
@@ -332,17 +371,26 @@ async function send(text, fromComposer = false) {
     return;
   }
   if (!text && !file) return query.focus();
-  const question = {role:'question',text:[text,file?.name].filter(Boolean).join('\n')};
+  const report = file?.kind === 'vk';
+  if (report && !cloudModel) return notice('Включите Cloud.ru в настройках для обсуждения отчёта.');
+  const cloud = !!cloudModel && (!file || report || $('readWithAI').checked);
+  if (!text && cloud && file) text = report ? 'Проанализируй динамику показателей ВК.' : 'Кратко изложи содержание файла.';
+  const question = {role:'question',text:[text,report ? file.label : file?.name].filter(Boolean).join('\n')};
   const scope = selected?.index;
-  const cloud = !!cloudModel && !file;
   const turn = {id:current?.id, question:question.text, scope, cloud};
   if (cloud) {
     turn.context = mapContext();
+    if (file) return previewSource(file, question, turn);
   } else {
     const local = reply(text, file);
     turn.answer = local.text;
     turn.links = local.links.map(section => section.index);
   }
+  return submitTurn(turn, question, fromComposer);
+}
+async function submitTurn(turn, question, fromComposer) {
+  const {scope,cloud} = turn;
+  const learn = fromComposer && !attachment;
   let result = turn;
   const focused = document.activeElement === query;
   notice('');
@@ -359,13 +407,12 @@ async function send(text, fromComposer = false) {
       displayChat();
       notice(error.message);
       if (!fromComposer && !query.value && $('attachment').hidden) {
-        query.value = text;
+        query.value = question.text;
         query.oninput();
       }
-      return;
-    } finally {
       setBusy(false);
       if (focused) query.focus();
+      return;
     }
   }
   if (!current) current = {id:result.id, title:question.text.slice(0,70),messages:[]};
@@ -374,6 +421,14 @@ async function send(text, fromComposer = false) {
   save();
   if (fromComposer) clearDraft();
   displayChat();
+  try {
+    if (learn) await learnTopics(scope,question.text,cloud ? result.answer : '');
+  } catch {
+    notice('Ответ сохранён. Не удалось обновить карту.');
+  } finally {
+    setBusy(false);
+    if (focused) query.focus();
+  }
 }
 $('composer').onsubmit = e => {
   e.preventDefault();
@@ -453,18 +508,30 @@ $('exportChat').onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
+function updateAttachment() {
+  $('fileOptions').hidden = !cloudModel || attachment?.kind !== 'file';
+  if (!attachment) return;
+  const remote = attachment.kind === 'vk' || $('readWithAI').checked;
+  $('attachment').querySelector('span').textContent = attachment.name + (remote ? ' · Cloud.ru' : ' · Локальный поиск');
+}
+$('readWithAI').onchange = updateAttachment;
 $('attach').onclick = () => $('file').click();
-$('remove').onclick = () => {
+function removeAttachment() {
   if (!attachment && !$('attachment').hidden) notice('');
   attachment = null;
   $('file').value = '';
-  $('attachment').hidden = true;
-};
+  $('readWithAI').checked = false;
+  $('fileOptions').hidden = $('attachment').hidden = true;
+  $('attachment').querySelector('span').textContent = '';
+}
+$('remove').onclick = removeAttachment;
 $('file').onchange = async () => {
   const file = $('file').files[0];
   if (!file) return;
   notice('');
   attachment = null;
+  $('readWithAI').checked = false;
+  $('fileOptions').hidden = true;
   $('attachment').hidden = false;
   const label = $('attachment').querySelector('span');
   if (file.size > 200000 || !/\.(md|txt|csv|json)$/i.test(file.name)) {
@@ -473,12 +540,16 @@ $('file').onchange = async () => {
   }
   setBusy(true);
   try {
-    const content = await file.text();
+    const content = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
     if ($('file').files[0] !== file) return;
-    attachment = {name:file.name,content};
-    label.textContent = file.name + ' · Локальный поиск';
+    if (!content.trim() || content.includes('\0')) {
+      label.textContent = 'Нужен непустой текстовый файл';
+      return;
+    }
+    attachment = {kind:'file',name:file.name,content};
+    updateAttachment();
   } catch {
-    label.textContent = 'Не удалось прочитать файл';
+    label.textContent = 'Не удалось прочитать файл. Используйте UTF-8.';
   } finally {
     setBusy(false);
   }

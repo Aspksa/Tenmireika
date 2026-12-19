@@ -150,6 +150,34 @@ mark { background: #ffe193; color: #141d26; border-radius: 2px }
 #topicList li { font-size: 14px; padding: 7px 10px; border-radius: 8px; background: #ffffff0d }
 #sectionIdea { margin-top: 12px; padding-left: 14px; border-left: 2px solid var(--accent); line-height: 1.55 }
 #details .links button { min-height: 38px }
+#topicList .learned { display: flex; align-items: center; gap: 5px; background: #63efcf13; color: var(--mint); overflow-wrap: anywhere; padding: 3px 4px 3px 10px }
+#topicList .learned button { height: 28px; min-width: 28px; color: inherit; font-size: 19px }
+#details #learnHint, #review p { color: #a4b8cb; font-size: 13px; line-height: 1.5 }
+#notice button { color: var(--mint); height: 28px; font-size: 13px }
+#notice { overflow-wrap: anywhere }
+#fileOptions { margin: 0 0 12px 5px; font-size: 13px; color: #c1d9e7 }
+#fileOptions label { display: flex; gap: 6px; align-items: center; cursor: pointer }
+#fileOptions input { accent-color: var(--mint); width: 16px; height: 16px }
+#review { width: min(585px,94%); max-height: 92dvh; overflow: auto; overflow-wrap: anywhere }
+#review h2 { font-size: 18px }
+#review strong { color: var(--mint); font-weight: 500 }
+#review p { margin: 8px 0 }
+#preview { margin: 14px 0; padding: 14px; white-space: pre-wrap; max-height: 33dvh; overflow: auto; font: 13px/1.6 Consolas, monospace; background: #060c14; border: 1px solid #293b4c; border-radius: 10px }
+#review #reviewCost { color: #f5cd96 }
+#review:has(.report) { width: min(810px,94%) }
+#preview.report { font: 14px/1.45 Arial, sans-serif; max-height: 47dvh }
+#preview .table-wrap { max-height: 28dvh; overflow: auto; margin-bottom: 0 }
+#preview table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums }
+#preview th, #preview td { padding: 6px 9px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line) }
+#preview th { position: sticky; top: 0; color: var(--mint); background: #10232b; z-index: 1 }
+#preview td:first-child, #preview th:first-child { position: sticky; left: 0; background: #101b28; text-align: left }
+#preview th:first-child { z-index: 2 }
+#preview td:nth-child(2) { color: var(--mint) }
+#tooltip { overflow-wrap: anywhere }
+.review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 16px }
+.review-actions button { padding: 0 10px; height: 40px; font-size: 14px }
+#reviewSend { color: #09241e; background: var(--mint); font-weight: bold }
+#reviewSend:hover { background: #9cffe8 }
 .node-color { flex: none }
 .mobile, .wide .sidebar { display: none }
 .wide { grid-template-columns: 1fr }

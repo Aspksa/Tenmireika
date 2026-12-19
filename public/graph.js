@@ -86,6 +86,15 @@ function glyph(x, y, size, color, type) {
 function outerGroup(section, a) {
   const {color, index, topics} = section;
   const size = radius * iconStep * .435;
+  section.learned.forEach((topic, j) => {
+    const angle = a + (j%6 - 2.5)*iconStep;
+    const [x,y] = polar(angle, (j < 6 ? 1.05 : 1.093)*radius);
+    line(...polar(angle, radius), x, y, color+'80');
+    glow(x,y,size*1.6,color,'7a');
+    circle(x,y,size*.58,color);
+    circle(x,y,size*.25,'#071522');
+    targets.push({x,y,r:size,section,topic});
+  });
   for (let j = 0; j < 6; j++) {
     const angle = a + (j-2.5)*iconStep;
     const [x,y] = polar(angle, .975*radius);
@@ -252,7 +261,7 @@ new ResizeObserver(() => {
   if (!canvas.clientWidth) return;
   width = canvas.clientWidth;
   height = canvas.clientHeight;
-  radius = Math.min(width*.463,height*.449);
+  radius = Math.min(width*.449,height*.449);
   const ratio = Math.min(devicePixelRatio, 2.5);
   canvas.width = width*ratio;
   canvas.height = height*ratio;
@@ -358,7 +367,7 @@ canvas.onpointermove = e => {
   canvas.style.cursor = 'pointer';
   const tip = $('tooltip');
   tip.hidden = false;
-  tip.textContent = match.core ? 'Вся карта' : match.section.name+' · '+(match.topic || '6 тем');
+  tip.textContent = match.core ? 'Вся карта' : match.section.name+' · '+(match.topic || topicCount(allTopics(match.section).length));
   tip.style.left = Math.max(4, Math.min(width-tip.offsetWidth-8,x+14))+'px';
   tip.style.top = (y < 58 ? y+16 : y-tip.offsetHeight-12)+'px';
 };

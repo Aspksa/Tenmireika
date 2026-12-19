@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="data.js"></script>
   <script defer src="graph.js"></script>
+  <script defer src="knowledge.js"></script>
   <script defer src="chat.js"></script>
   <script defer src="settings.js"></script>
   <script defer src="manager.js"></script>
@@ -129,7 +130,10 @@
         </div>
         <div id="notice" role="status" hidden></div>
         <form id="composer">
-          <div id="attachment" hidden><span></span><button type="button" id="remove" data-icon="close" aria-label="Удалить файл"></button></div>
+          <div id="attachment" hidden><span></span><button type="button" id="remove" data-icon="close" aria-label="Удалить вложение"></button></div>
+          <div id="fileOptions" hidden>
+            <label><input id="readWithAI" type="checkbox"> Прочитать файл в Cloud.ru</label>
+          </div>
           <textarea rows="1" id="query" placeholder="Напишите сообщение..." aria-label="Сообщение" maxlength="4000"></textarea>
           <div class="tools">
             <input type="file" id="file" accept=".txt,.md,.csv,.json,text/plain" hidden>
@@ -142,6 +146,21 @@
       </section>
     </aside>
   </main>
+  <dialog id="review" aria-labelledby="reviewTitle">
+    <div class="dialog-head">
+      <h2 id="reviewTitle">Перед отправкой в Cloud.ru</h2>
+      <button id="reviewClose" data-icon="close" aria-label="Закрыть"></button>
+    </div>
+    <strong id="reviewName"></strong>
+    <p id="reviewInfo"></p>
+    <div id="preview" tabindex="0"></div>
+    <p id="reviewCost"></p>
+    <p>Вместе с вложением модель получит вопрос, профиль, контекст карты и до шести предыдущих обменов с ИИ. Ответ сохранится в истории и может содержать цитаты.</p>
+    <div class="review-actions">
+      <button id="reviewCancel">Назад</button>
+      <button id="reviewSend" data-icon="cloud">Отправить в Cloud.ru</button>
+    </div>
+  </dialog>
   <dialog id="picker" aria-labelledby="pickerTitle">
     <div class="dialog-head"><h2 id="pickerTitle"></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
     <input id="filter" type="search" placeholder="Найти раздел или тему" aria-label="Поиск">
@@ -155,6 +174,7 @@
     </div>
     <h3>Темы раздела</h3>
     <ul id="topicList"></ul>
+    <p id="learnHint"></p>
     <h3>Идея для проекта</h3>
     <p id="sectionIdea"></p>
     <h3>Связанные разделы</h3>
@@ -296,6 +316,8 @@
               </select>
             </div>
             <div id="vkChart"></div>
+              <button id="askVk" data-icon="cloud"><span>Обсудить статистику с ИИ</span></button>
+              <p id="askVkHint"></p>
             <div id="vkSummary"></div>
             <details class="report-block" id="calendarBlock"><summary>Календарь показателей</summary>
               <div id="calendar"></div>

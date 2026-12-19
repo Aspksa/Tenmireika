@@ -60,6 +60,92 @@ def check_cloud(page):
 
 
 
+def check_sources(page):
+    from tests.test_luna import sample_vk
+    with running_server('test-key') as url, patch('server.completion') as completion, \
+            patch('vk_community.request_vk', side_effect=sample_vk):
+        completion.return_value = 'Готово'
+        page.goto(url)
+        expect(page.locator('#mode')).to_have_text('Cloud.ru')
+        file = {'name': 'notes.md', 'mimeType': 'text/markdown', 'buffer': b'Python\nprivate-end'}
+        page.set_input_files('#file', file)
+        page.click('#send')
+        expect(page.locator('#messages')).to_contain_text('Разработка')
+        completion.assert_not_called()
+        page.set_input_files('#file', file)
+        page.fill('#query', 'Что в конце?')
+        page.check('#readWithAI')
+        page.click('#send')
+        expect(page.locator('#preview')).to_contain_text('private-end')
+        page.click('#reviewCancel')
+        completion.assert_not_called()
+        expect(page.locator('#query')).to_have_value('Что в конце?')
+        page.click('#send')
+        page.click('#reviewSend')
+        expect(page.locator('#messages')).to_contain_text('Готово')
+        assert 'private-end' in completion.call_args.args[2][-1]['content']
+        assert 'private-end' not in page.request.get(url+'/api/state').text()
+        page.click('#new')
+        page.click('#addGroup')
+        page.fill('#vkKey', 'g42')
+        page.click('#vkConnect')
+        page.click('#vkAdvanced summary')
+        page.fill('#vkStatsKey', 'private-user-key')
+        page.click('#vkStatsForm button')
+        expect(page.locator('#vkChart svg')).to_be_visible()
+        page.select_option('#vkRange', '7')
+        page.click('#askVk')
+        expect(page.locator('#attachment')).to_contain_text('Группа 42')
+        page.click('#send')
+        expect(page.locator('#preview')).to_contain_text('Охват')
+        expect(page.locator('#preview th').nth(1)).to_have_text('Охват')
+        expect(page.locator('#preview tbody tr')).to_have_count(8)
+        assert completion.call_count == 1
+        page.click('#reviewSend')
+        expect(page.locator('#messages')).to_contain_text('Готово')
+        payload = completion.call_args.args[2][-1]['content']
+        assert 'Группа 42' not in payload and 'private-user-key' not in payload and 'g42' not in payload
+        assert '199' in payload and '193' in payload and '192' not in payload and '542' in payload
+        assert completion.call_count == 2
+        page.click('#new')
+        page.set_viewport_size({'width': 360, 'height': 740})
+        page.click('#showChat')
+        page.set_input_files('#file', dict(file, buffer=b'x'*12000+b'last-line'))
+        page.check('#readWithAI')
+        page.click('#send')
+        expect(page.locator('#reviewCost')).to_contain_text('Запросов — 3')
+        expect(page.locator('#preview')).to_contain_text('last-line')
+        assert page.locator('#review').evaluate('el => el.scrollWidth <= el.clientWidth')
+        page.click('#reviewSend')
+        expect(page.locator('#messages')).to_contain_text('Готово')
+        assert completion.call_count == 5
+        page.set_viewport_size({'width': 1366, 'height': 768})
+
+
+def check_learning(page):
+    with running_server() as url:
+        page.goto(url)
+        page.click('#search')
+        page.fill('#filter', 'Python')
+        page.press('#filter', 'Enter')
+        page.fill('#query', 'Что такое Kubernetes?')
+        page.click('#send')
+        expect(page.locator('#total')).to_have_text('109 тем')
+        page.reload()
+        expect(page.locator('#total')).to_have_text('109 тем')
+        page.wait_for_function("() => targets.some(t => t.topic === 'Kubernetes')")
+        page.click('#search')
+        page.fill('#filter', 'kubernetes')
+        expect(page.locator('#results')).to_contain_text('Kubernetes · Разработка')
+        page.press('#filter', 'Enter')
+        page.click('#sectionInfo')
+        page.click('#topicList .learned button')
+        expect(page.locator('#total')).to_have_text('108 тем')
+        page.reload()
+        expect(page.locator('#mode')).to_have_text('Локально')
+        expect(page.locator('#total')).to_have_text('108 тем')
+
+
 def check_settings(page):
     with running_server() as url, patch('server.chat_models') as catalog, \
             patch('server.completion') as completion:
@@ -527,6 +613,8 @@ if __name__ == '__main__':
             check_mobile(page)
         page.set_viewport_size({'width': 1366, 'height': 768})
         check_cloud(page)
+        check_learning(page)
+        check_sources(page)
         check_settings(page)
         page.set_viewport_size({'width': 1366, 'height': 768})
         check_persona_vk(page)

@@ -33,6 +33,65 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(chats[0]['scope'], 2)
         self.assertEqual(chats[0]['messages'][1]['links'], [1, 2])
 
+    def test_learned_topics(self):
+        def update(titles, section=2, action='add'):
+            return server.update_topics(self.db, dict(section=section, action=action, titles=titles))
+        update(['Нейросеть', 'Съёмка'])
+        self.assertEqual(len(update(['съемка', 'НЕЙРОСЕТЬ'], 3)), 2)
+        server.initialize(self.path)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(server.topics(db)[1], {'section': 2, 'title': 'Съёмка'})
+        self.assertEqual(len(update(['съёмка'], action='remove')), 1)
+        for invalid in [[], ['x'*51], ['Тема', '<script>'], ['\n']]:
+            with self.assertRaises(ValueError):
+                update(invalid)
+        self.assertEqual(len(server.topics(self.db)), 1)
+        with self.assertRaises(ValueError):
+            update(['Ошибка'], 18)
+        for i in range(15):
+            update([f'Тема {i}'])
+        self.assertEqual(len(server.topics(self.db)), server.MAX_TOPICS)
+
+    @patch('server.completion', return_value='Готово')
+    def test_cloud_source_consent_and_history(self, completion):
+        source = dict(kind='vk', content='Охват за 2026-03-10 — 18705')
+        turn = dict(question='Какой охват?', context='ВК', cloud=True, source=source)
+        with self.assertRaises(server.ClientError):
+            server.process_turn(self.db, turn, 'key', 'model')
+        completion.assert_not_called()
+        source['approved'] = True
+        result = server.process_turn(self.db, turn, 'key', 'model')
+        messages = completion.call_args.args[2]
+        self.assertIn(source['content'], messages[-1]['content'])
+        self.assertNotIn('18705', messages[0]['content'])
+        self.assertNotIn('18705', str(server.history(self.db)))
+        del turn['source']
+        server.process_turn(self.db, dict(turn,id=result['id']), 'key', 'model')
+        self.assertNotIn('18705', str(completion.call_args))
+
+    @patch('server.completion')
+    def test_entire_file_and_failure(self, completion):
+        content = 'я'*server.CHUNK_SIZE+'🙃'+'b'*server.CHUNK_SIZE+'END'
+        turn = dict(question='Найди конец', context='Карта', cloud=True,
+                    source=dict(kind='file', content=content, approved=True))
+        completion.side_effect = ['first', server.ClientError(502, 'Ошибка API')]
+        with self.assertRaisesRegex(server.ClientError, '2 из 3'):
+            server.process_turn(self.db, turn, 'key', 'model')
+        self.assertFalse(server.history(self.db))
+        completion.reset_mock()
+        completion.side_effect = ['first', 'second', 'last', 'Итог']
+        server.process_turn(self.db, turn, 'key', 'model')
+        requests = [call.args[2][-1]['content'] for call in completion.call_args_list]
+        self.assertEqual(len(requests), 4)
+        self.assertEqual(''.join(text.split('\n', 2)[2] for text in requests[:-1]), content)
+        self.assertTrue(all(note in requests[-1] for note in ['first', 'second', 'last']))
+        self.assertNotIn('END', str(server.history(self.db)))
+        for invalid in ['я'*100001, '\0', ' ']:
+            turn['source']['content'] = invalid
+            with self.assertRaises((server.ClientError, ValueError)):
+                server.process_turn(self.db, turn, 'key', 'model')
+        self.assertEqual(completion.call_count, 4)
+
     @patch('server.build_opener')
     def test_cloud(self, opener):
         def answer():

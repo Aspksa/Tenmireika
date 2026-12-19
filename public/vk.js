@@ -165,13 +165,66 @@ function showReport(report, preferred = 'members') {
 }
 
 const dayNumber = day => Date.parse(day)/86400000;
+// Member counts include today. VK statistics cover the preceding complete days.
+function reportRows({daily,today}, period) {
+  const rows = [];
+  for (const day of daily) {
+    const age = dayNumber(today)-dayNumber(day.day);
+    if (!Number.isInteger(age) || age < 0 || age > period) continue;
+    const row = {day:day.day};
+    for (const key of Object.keys(metrics)) {
+      if (Number.isFinite(day[key]) && (key === 'members' ? age < period : age > 0)) row[key] = day[key];
+    }
+    if (Object.keys(row).length > 1) rows.push(row);
+  }
+  return rows;
+}
+
+$('askVk').onclick = () => {
+  if (!vkReport || !currentGroup() || saving || busy) return;
+  if (!cloudModel) {
+    showPanel('cloud');
+    return;
+  }
+  if (!$('attachment').hidden) {
+    $('askVkHint').textContent = 'В чате уже есть вложение. Сначала отправьте или уберите его.';
+    return;
+  }
+  const period = Number($('vkRange').value);
+  const rows = reportRows(vkReport,period);
+  if (!rows.length) {
+    $('askVkHint').textContent = 'За этот период данных нет. Выберите другой период или обновите статистику.';
+    return;
+  }
+  const metric = $('vkMetric').value;
+  const keys = [metric,...Object.keys(metrics).filter(key=>key!==metric && rows.some(row=>row[key]!=null))];
+  const label = 'ВК · '+period+' дн. · отчёт на '+vkDate(vkReport.today);
+  const explanation = 'Участники на дату замера, остальные показатели за полные дни. Прочерк означает отсутствие данных.';
+  const grid = [['Дата',...keys.map(key=>metrics[key])],
+    ...rows.map(row=>[row.day,...keys.map(key=>row[key] ?? '—')])];
+  const content = [explanation,...grid.map(row=>row.join(' | '))].join('\n');
+  attachment = {kind:'vk', name:currentGroup().name+' · '+label, label, content, explanation, grid};
+  $('attachment').hidden = false;
+  updateAttachment();
+  if (!query.value.trim()) {
+    query.value = 'Как менялся показатель «'+metrics[metric]+'»? Приведи цифры и предложи, что проверить.';
+    query.oninput();
+  }
+  prefs.close();
+  choose(vkSection);
+  showChat();
+  notice('Проверьте вопрос. Перед отправкой откроется таблица данных.');
+};
+
 function drawReport() {
   if (!vkReport) return;
-  const {daily, today, models} = vkReport;
+  const {today, models} = vkReport;
   const period = Number($('vkRange').value);
   const metric = $('vkMetric').value;
-  const rows = daily.filter(row => dayNumber(today)-dayNumber(row.day) <= period);
-  const counts = rows.filter(row => row.members != null && dayNumber(today)-dayNumber(row.day) < period);
+  const rows = reportRows(vkReport,period);
+  $('askVk').querySelector('span').textContent = cloudModel ? 'Обсудить статистику с ИИ' : 'Настроить Cloud.ru для обсуждения';
+  $('askVkHint').textContent = 'В чат можно добавить показатели за '+period+' дн. без ключей и названия группы.';
+  const counts = rows.filter(row => row.members != null);
   const delta = counts.length > 1 ? counts.at(-1).members - counts[0].members : null;
   $('vkGrowth').textContent = (delta > 0 ? '+' : '') + vkNumber(delta);
   $('vkGrowth').className = delta > 0 ? 'gain' : delta < 0 ? 'loss' : '';
