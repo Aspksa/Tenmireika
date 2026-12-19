@@ -277,3 +277,39 @@ class BookWorkshop(unittest.TestCase):
         updated=self.request('save',id=ident,text=clean,revision=draft['revision'])['draft']
         self.assertEqual(updated['style_notes'],[])
         model.assert_not_called()
+
+    @patch('server.completion')
+    def test_lived_scene_rules_in_preview_and_confirmed_continuation(self, model):
+        first=self.request('create',title='Вторая встреча')['book']
+        ident=first['id']
+        source=self.request('acceptEdited',id=ident,book_version=first['version'],chapter=1,
+                            text='Дочь отдала ключ и ушла.',pov='Дочь',
+                            facts={'Последствие · Ключ':'Утром дочери нужно попросить ключ обратно.'})
+        previous=source['parts'][0]
+        bundle=dict(id=ident,pov='Дочь',prompt='Дальше. Утром мать и дочь встречаются снова.')
+        preview=self.request('scenePreview',**bundle)
+        instruction=preview['instruction']
+        for rule in ('не с чистого листа','неверно понятая реплика','Противоречивые чувства',
+                     'эмоции догнать его позже','Второстепенные герои заняты',
+                     'Мир не замирает','след предыдущей сцены'):
+            self.assertIn(rule,instruction)
+        self.assertIn('не втискивай все',instruction)
+        self.assertIn('не обещание будущей сцены',instruction)
+        context=json.loads(preview['body'])
+        self.assertEqual(context['last_accepted'],previous['text'])
+        self.assertEqual(context['preceding_consequence']['partId'],previous['id'])
+        self.assertEqual(context['preceding_consequence']['text'],'Утром дочери нужно попросить ключ обратно.')
+        excluded=self.request('scenePreview',**bundle,omit=['consequence','tail'])
+        self.assertIsNone(json.loads(excluded['body'])['preceding_consequence'])
+        self.assertEqual(json.loads(excluded['body'])['last_accepted'],'')
+        self.assertEqual(excluded['instruction'],instruction)
+        self.assertEqual(self.request('get',id=ident),source)
+        model.assert_not_called()
+        text='Дочь протянула руку, но вместо ключа взяла со стола чашку.'
+        model.return_value=json.dumps(dict(text=text,pov='Дочь',facts={}))
+        state=self.request('generate',**bundle,cloud=True,token=preview['token'])
+        model.assert_called_once()
+        self.assertEqual([x['content'] for x in model.call_args.args[2]],[instruction,preview['body']])
+        self.assertEqual(state['draft']['text'],text)
+        self.assertEqual(state['parts'],source['parts'])
+        self.assertEqual(state['canon'],source['canon'])
