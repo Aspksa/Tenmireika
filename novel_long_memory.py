@@ -1,6 +1,7 @@
 """Bounded local author review, sourced only from this book's accepted history."""
 
 from collections import Counter, defaultdict
+from functools import lru_cache
 import re
 
 import book_continuity
@@ -123,6 +124,71 @@ def _threads(continuity, parts_by_id, terms):
     return ([row for score, row in rows if score] or [row for _, row in rows[:2]])[:5]
 
 
+def _causal_chains(parts, terms):
+    if not terms:
+        return []
+    accepted = {}
+    for index, part in enumerate(parts):
+        for key, value in part.get('changes', {}).items():
+            fields, _ = fact_fields(key)
+            if len(fields) != 3 or norm(fields[0]) != 'причина' or not all(fields[1:]):
+                continue
+            left, right = map(norm, fields[1:])
+            if norm(value) in _AFFIRMATIVE:
+                if left != right:
+                    accepted[left, right] = (index, dict(_source(part), cause=fields[1], effect=fields[2]))
+            else:
+                # A later accepted replacement that is no longer affirmative invalidates the edge.
+                accepted.pop((left, right), None)
+
+    outgoing = defaultdict(list)
+    for left, right in accepted:
+        outgoing[left].append(right)
+
+    @lru_cache(maxsize=512)
+    def reaches(start, target):
+        visited, pending = set(), [start]
+        while pending:
+            node = pending.pop()
+            if node == target:
+                return True
+            if node not in visited:
+                visited.add(node)
+                pending.extend(outgoing[node])
+        return False
+
+    candidates = []
+    for (left, right), (index, _) in accepted.items():
+        score = len(terms & _terms(left + ' ' + right))
+        if score:
+            candidates.append((score, index, left, right))
+    result, covered = [], set()
+    for _, _, left, right in sorted(candidates, reverse=True):
+        if (left, right) in covered or reaches(right, left):
+            continue
+        chain = [(left, right)]
+        while len(chain) < 4:
+            first, last = chain[0], chain[-1]
+            prev = [edge for edge, item in accepted.items() if edge[1] == first[0]
+                    and item[0] <= accepted[first][0] and not reaches(*edge[::-1])]
+            following = [(last[1], next_node) for next_node in outgoing[last[1]]
+                         if accepted[last[1], next_node][0] >= accepted[last][0]
+                         and not reaches(next_node, last[1])]
+            # Leave ambiguous branches as distinct paths instead of guessing one.
+            if len(prev) == 1:
+                chain.insert(0, prev[0])
+            elif len(following) == 1:
+                chain.append(following[0])
+            else:
+                break
+        covered.update(chain)
+        steps = [accepted[edge][1] for edge in chain]
+        result.append(dict(steps=steps, label=steps[0]['cause'] + ' → ' + steps[-1]['effect']))
+        if len(result) == 3:
+            break
+    return result
+
+
 def collect(current, cue, slot):
     """Return local-only review blocks; this function never builds cloud context."""
     parts = current['parts']
@@ -135,4 +201,5 @@ def collect(current, cue, slot):
     return dict(olderConsequences=_consequences(parts, terms),
                 identities=_identity(parts_by_id, canonical, cue, continuity),
                 factHistory=_history(parts, canonical, terms, slot),
-                storyThreads=_threads(continuity, parts_by_id, terms))
+                storyThreads=_threads(continuity, parts_by_id, terms),
+                causalChains=_causal_chains(parts, terms))

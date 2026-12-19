@@ -558,3 +558,9 @@
   overflow-wrap:anywhere; padding:10px; border-radius:6px; background:var(--book-control);
   color:var(--book-ink); font-size:.77rem; line-height:1.55;
 }
+
+.book-scene-logic p { margin:.3rem 0; }
+.book-scene-logic ul { margin:.35rem 0; padding-inline-start:1.1rem; overflow-wrap:anywhere; }
+#booksLogicReviewList li { margin:.45rem 0; }
+#booksLogicReviewList li p { margin:.2rem 0; }
+#booksLogicReviewList blockquote { margin:.35rem 0; padding-inline-start:.55rem; border-inline-start:1px solid var(--book-line); }

@@ -543,7 +543,7 @@
     const canRate=Number.isSafeInteger(generation) && Number.isSafeInteger(revision) &&
       (view.draft?.feedback_allowed ?? generation===revision);
     const feedback=arr(growth.feedback).find(row=>row.generation===generation);
-    content.append(el('p','Уроки хранятся на компьютере. Только принятые уроки влияют на будущие черновики.','brain-hint'));
+    content.append(el('p','Уроки хранятся локально. Только принятые уроки добавляются в запросы к модели; сама модель не переобучается.','brain-hint'));
     if (!growthState && !view.growth && !pending && autoload && !error) { loadGrowth(); return; }
     if (!growthState && !view.growth && error) content.append(button('Повторить',loadGrowth,pending || !!view.busy));
     if (canRate) {
@@ -570,7 +570,7 @@
       detail.append(el('summary',[stageLabels[lesson.status],lesson.rule || lesson.phrase].filter(Boolean).join(' · ')));
       if (lesson.phrase && lesson.phrase!==lesson.rule) detail.append(el('p',lesson.phrase));
       const sources=arr(lesson.sources), applications=arr(lesson.applications);
-      if (sources.length) detail.append(el('p','Источники: '+sources.map(x=>'черновик №'+x.generation).join(', ')+'.','brain-hint'));
+      if (sources.length) detail.append(el('p','Источники: '+sources.map(x=>'черновик №'+x.generation+(x.revision ? ', правка №'+x.revision : '')).join(', ')+'.','brain-hint'));
       const outcomes=arr(lesson.outcome_sources);
       if (outcomes.length) detail.append(el('p','Возможная связь с оценками: '+outcomes.map(x=>
         (x.model_id ? x.model_id+' · ' : '')+'№'+x.generation+' · '+(x.rating==='better'?'лучше':'не подошло')).join(', ')+'.','brain-hint'));
@@ -578,7 +578,7 @@
         ' из '+applications.length+' показанных генераций. Это не оценка всей сцены.','brain-hint'));
       if (applications.length) detail.append(el('p','Применяли в черновиках: '+applications.map(x=>x.generation).join(', ')+'.','brain-hint'));
       if (lesson.comparison) {
-        const {baseline,with_lesson,check}=lesson.comparison;
+        const {baseline,with_lesson,check,passed,counterexamples}=lesson.comparison;
         const comparisons=arr(lesson.model_outcomes);
         const summary=group=>group.better+' «Лучше», '+group.did_not_fit+' «Не подошло»';
         for (const row of comparisons) {
@@ -590,6 +590,8 @@
         if (!comparisons.length) detail.append(el('p','Для сравнения нужны генерации с известной моделью, в запрос которых включён урок.','brain-hint'));
         if (typeof baseline==='string' && baseline) detail.append(el('p','Пример без урока: '+baseline));
         if (typeof with_lesson==='string' && with_lesson) detail.append(el('p','Пример с уроком: '+with_lesson));
+        if (typeof passed==='boolean') detail.append(el('p',passed?'Контроль пройден.':'Контроль не пройден.','brain-hint'));
+        for (const example of arr(counterexamples)) detail.append(el('p','Остаётся без изменений: '+example,'brain-hint'));
         if (typeof check==='string' && check) detail.append(el('p','Как проверить: '+check));
       }
       const actions=lesson.status==='todo' || lesson.status==='undone' ? ['activate','dismiss'] :
@@ -597,8 +599,12 @@
       if (actions.length) {
         const controls=el('div','','brain-controls');
         for (const action of actions) {
-          controls.append(button(actionLabels[action],()=>run('growthLesson',{lessonId:lesson.id,lessonStatus:action},
-            data=>{ growthState=data.growth || data; }),pending || !!view.busy));
+          controls.append(button(actionLabels[action],()=>{
+            if (action==='activate' && lesson.comparison?.passed===true &&
+                !window.confirm('Добавлять этот урок в будущие запросы к модели? Его можно отменить.')) return;
+            return run('growthLesson',{lessonId:lesson.id,lessonStatus:action},
+              data=>{ growthState=data.growth || data; });
+          },pending || !!view.busy || (action==='activate' && lesson.comparison?.passed===false)));
         }
         detail.append(controls);
       }

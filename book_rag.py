@@ -207,10 +207,15 @@ def rank(current, cue, graph=None, limit=4, *, spread=False, report=None):
     return [ref for _,ref in sorted(result.values(),key=lambda x:(x[0],x[1]['partId']),reverse=True)[:limit]]
 
 
-def recall(current, cue, graph=None, limit=4, *, include_ending=False):
+def recall(current, cue, graph=None, limit=4, *, include_ending=False, demoted=()):
     """Prepare a few explainable sources for the next scene, not an answer."""
     scan={}
     rows=rank(current,cue,graph,limit=limit*4,spread=True,report=scan)
+    lower=set(demoted)
+    if lower:
+        rows.sort(key=lambda row:row['partId'] in lower)
+        rows=[dict(row,reason=row['reason']+' · Раньше читатель отмечал источник как не по сюжету')
+              if row['partId'] in lower else row for row in rows]
     accepted=current.get('parts',[])
     last=accepted[-1] if accepted else {}
     tail=last.get('text','')[-7000:]

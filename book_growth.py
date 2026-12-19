@@ -3,6 +3,8 @@ from collections import Counter
 import json
 import re
 
+import literary_style_lessons as style
+
 
 class GrowthError(ValueError):
     def __init__(self, status, message):
@@ -32,6 +34,14 @@ def initialize(db):
             novel TEXT NOT NULL, generation INTEGER NOT NULL, phrases TEXT NOT NULL, model_id TEXT NOT NULL DEFAULT '',
             PRIMARY KEY(novel,generation)
         )""",
+        """CREATE TABLE IF NOT EXISTS book_growth_style_candidates (
+            novel TEXT NOT NULL, generation INTEGER NOT NULL, phrase TEXT NOT NULL, fingerprint TEXT NOT NULL,
+            PRIMARY KEY(novel,generation,phrase,fingerprint)
+        )""",
+        """CREATE TABLE IF NOT EXISTS book_growth_style_sources (
+            novel TEXT NOT NULL, phrase TEXT NOT NULL, generation INTEGER NOT NULL, revision INTEGER,
+            PRIMARY KEY(novel,phrase,generation)
+        )""",
         """CREATE TABLE IF NOT EXISTS book_growth_edits (
             novel TEXT NOT NULL, phrase TEXT NOT NULL, generation INTEGER NOT NULL,
             PRIMARY KEY(novel,phrase,generation)
@@ -60,6 +70,8 @@ def initialize(db):
 
 
 def _rule(phrase):
+    if phrase in style.RULES:
+        return style.RULES[phrase]
     return f'По возможности избегай оборота «{phrase}». Если он нужен по прямому указанию автора, оставь.'
 
 
@@ -75,9 +87,13 @@ def record_generated(db, ident, generation, text, applied=(), *, model_id=""):
     """
     if type(generation) is not int or generation <= 0:
         raise GrowthError(400, 'Неизвестная версия генерации.')
+    candidates = set(style.candidates(text))
     phrases = [phrase for phrase, pattern in _PATTERNS.items() if pattern.search(text)]
+    phrases += sorted({kind for kind, _ in candidates})
     db.execute('INSERT INTO book_growth_generations(novel,generation,phrases,model_id) VALUES (?,?,?,?)',
                (ident, generation, json.dumps(phrases, ensure_ascii=False), model_id.strip() if isinstance(model_id, str) else ''))
+    db.executemany('INSERT INTO book_growth_style_candidates VALUES (?,?,?,?)',
+                   ((ident, generation, kind, fingerprint) for kind, fingerprint in candidates))
     for lesson in set(applied):
         # The caller captured these IDs before generation; do not record a
         # different book's lesson even if IDs are accidentally mixed.
@@ -96,7 +112,7 @@ def _similar(before, after):
     return overlap * 5 >= max(before_size, after_size) * 4
 
 
-def record_edit(db, ident, generation, before, after):
+def record_edit(db, ident, generation, before, after, *, revision=None):
     """Consider an actual author edit only; repeat means distinct generations."""
     if type(generation) is not int or before == after or not before or not after:
         return
@@ -105,10 +121,19 @@ def record_edit(db, ident, generation, before, after):
     if not row:
         return
     # Compare on the real incremental draft diff, not on all earlier scenes.
-    removed = [phrase for phrase in json.loads(row[0])
-               if _PATTERNS[phrase].search(before) and not _PATTERNS[phrase].search(after)]
-    if not removed or not _similar(before, after):
+    if not _similar(before, after):
         return
+    original = json.loads(row[0])
+    removed = [phrase for phrase in original if phrase in _PATTERNS
+               and _PATTERNS[phrase].search(before) and not _PATTERNS[phrase].search(after)]
+    changed = style.edited_pattern(before, after)
+    if changed and db.execute(
+            'SELECT 1 FROM book_growth_style_candidates WHERE novel=? AND generation=? AND phrase=? AND fingerprint=?',
+            (ident, generation, *changed)).fetchone():
+        kind = changed[0]
+        db.execute('INSERT OR IGNORE INTO book_growth_style_sources VALUES (?,?,?,?)',
+                   (ident, kind, generation, revision if type(revision) is int and revision > 0 else None))
+        removed.append(kind)
     for phrase in removed:
         db.execute('INSERT OR IGNORE INTO book_growth_edits VALUES (?,?,?)', (ident, phrase, generation))
         count = db.execute('SELECT COUNT(*) FROM book_growth_edits WHERE novel=? AND phrase=?',
@@ -155,7 +180,7 @@ def _rated_evidence(db, ident, model_id):
 def set_status(db, ident, lesson_id, status):
     if type(lesson_id) is not int or lesson_id <= 0 or status not in ('activate', 'dismiss', 'undo'):
         raise GrowthError(400, 'Неизвестное действие с уроком.')
-    row = db.execute('SELECT status FROM book_growth_lessons WHERE novel=? AND id=?', (ident, lesson_id)).fetchone()
+    row = db.execute('SELECT status,phrase FROM book_growth_lessons WHERE novel=? AND id=?', (ident, lesson_id)).fetchone()
     if not row:
         raise GrowthError(404, 'Урок не найден в этом романе.')
     old, new = {
@@ -167,10 +192,14 @@ def set_status(db, ident, lesson_id, status):
         return
     if row[0] not in old:
         raise GrowthError(409, 'Состояние уже изменилось. Откройте свежий журнал.')
+    if status == 'activate' and row[1] in style.RULES and not style.control(row[1])['passed']:
+        raise GrowthError(409, 'Нельзя применить урок: контрольные примеры не прошли проверку.')
     db.execute('UPDATE book_growth_lessons SET status=? WHERE novel=? AND id=?', (new, ident, lesson_id))
 
 
 def _comparison(phrase):
+    if phrase in style.RULES:
+        return style.control(phrase)
     # Same fictional scene, fixed counterexample and edited alternative, no
     # cloud call, no automatic rewriting, no claim of literary superiority.
     prefix = 'Дверь погасила шум коридора. '
@@ -251,9 +280,11 @@ def state(db, ident):
     lessons = []
     for lesson, phrase, status in db.execute(
             'SELECT id,phrase,status FROM book_growth_lessons WHERE novel=? ORDER BY id DESC', (ident,)):
-        sources = [dict(generation=row[0]) for row in db.execute(
-            'SELECT generation FROM book_growth_edits WHERE novel=? AND phrase=? ORDER BY generation DESC LIMIT 20',
-            (ident, phrase))]
+        sources = [dict(generation=gen, **({'revision': revision} if revision is not None else {}))
+                   for gen,revision in db.execute(
+                       'SELECT e.generation, s.revision FROM book_growth_edits AS e '
+                       'LEFT JOIN book_growth_style_sources AS s USING(novel,phrase,generation) '
+                       'WHERE e.novel=? AND e.phrase=? ORDER BY e.generation DESC LIMIT 20', (ident,phrase))]
         applications = [dict(generation=gen,phrase_found=phrase in json.loads(tags), **({'model_id': model_id} if model_id else {}))
                         for gen,tags,model_id in db.execute(
             'SELECT a.generation,g.phrases,g.model_id FROM book_growth_applications AS a '

@@ -88,7 +88,29 @@ function sceneSource(parent, ref, type) {
   button.onclick = () => booksOpenSource(startingBook,ref);
   parent.append(button);
 }
-function sceneReferences(parent, refs, type) {
+function sceneRecallButton(parent,partId,unwanted) {
+  const button=element('button',unwanted ? 'Не по сюжету' : 'Отменить пометку','books-action books-quiet');
+  button.type='button';
+  button.onclick=async ()=>{
+    if (booksBusy || !booksCurrent) return;
+    const id=booksCurrent.book.id, attempt=sceneState.memory;
+    const {prompt,pov,text,memoryAnchor}=booksFormValue();
+    button.disabled=true;
+    try {
+      const updated=await api('books',{action:'sceneRecallFeedback',id,partId,unwanted,prompt,pov,text,memoryAnchor});
+      if (booksCurrent?.book.id===id && attempt===sceneState.memory) {
+        sceneRenderMemory(updated);
+        sceneStatus('memory',unwanted ? 'Пометка сохранена на ПК.' : 'Пометка снята.');
+      }
+    } catch (error) {
+      if (booksCurrent?.book.id===id && attempt===sceneState.memory) {
+        sceneStatus('memory',error.message || 'Не удалось сохранить пометку.');
+      }
+    } finally { button.disabled=false; }
+  };
+  parent.append(button);
+}
+function sceneReferences(parent, refs, type, feedback=null) {
   const list = element('ul');
   for (const ref of Array.isArray(refs) ? refs : []) {
     if (!ref) continue;
@@ -99,9 +121,23 @@ function sceneReferences(parent, refs, type) {
     if (ref.reason) entry.append(element('p',ref.reason));
     if (ref.quote) entry.append(element('blockquote',ref.quote));
     sceneSource(entry,ref,type);
+    if (feedback && Number.isSafeInteger(ref.partId)) sceneRecallButton(entry,ref.partId,!feedback.marked.includes(ref.partId));
     list.append(entry);
   }
   if (list.children.length) parent.append(list);
+}
+function renderSceneLogic(parent, plan) {
+  parent.replaceChildren();
+  const proposal=plan?.mode==='proposal';
+  const lines=Array.isArray(plan?.requirements) ? plan.requirements : [];
+  parent.hidden=!proposal && !lines.length;
+  if (proposal) parent.append(element('p','Это вариант для обсуждения, а не команда. Для черновика начни с «Напиши сцену…».','books-hint'));
+  if (!lines.length) return;
+  const details=element('details'), list=element('ul');
+  details.append(element('summary','Условия задания · '+lines.length));
+  for (const row of lines) if (row?.label) list.append(element('li',row.label));
+  details.append(list);
+  parent.append(details);
 }
 function sceneTimeLabel(scope) {
   if (!scope?.label) return '';
@@ -113,7 +149,8 @@ function sceneMoreMemory(result,context) {
     ['Ранние последствия',context.olderConsequences,row=>row.text],
     ['Имена и свидетели',context.identities,row=>[row.owner,row.alias].filter(Boolean).join(' · ')+
       (Array.isArray(row.witnesses) && row.witnesses.length ? ' · знают: '+row.witnesses.join(', ') : '')],
-    ['Сюжетные линии',context.storyThreads,row=>[row.title,row.text].filter(Boolean).join(' · ')]
+    ['Сюжетные линии',context.storyThreads,row=>[row.title,row.text].filter(Boolean).join(' · ')],
+    ['Кто видел, слышал или подозревает',context.observations,row=>[row.key,row.value].filter(Boolean).join(': ')]
   ];
   for (const [label,rows,describe] of groups) {
     if (!Array.isArray(rows) || !rows.length) continue;
@@ -122,6 +159,17 @@ function sceneMoreMemory(result,context) {
     for (const row of rows.slice(0,12)) {
       const item=element('li',describe(row));
       sceneSource(item,row,'memory'); list.append(item);
+    }
+    details.append(list); result.append(details);
+  }
+  if (context.causalChains?.length) {
+    const details=element('details'), list=element('ul');
+    details.append(element('summary','Цепочки причин'));
+    for (const chain of context.causalChains) {
+      for (const step of chain.steps || []) {
+        const item=element('li',step.cause+' → '+step.effect);
+        sceneSource(item,step,'memory'); list.append(item);
+      }
     }
     details.append(list); result.append(details);
   }
@@ -159,7 +207,22 @@ function sceneRenderMemory(context, proposed = '', generated = false) {
     if (sceneState.question) result.append(element('p','Нужно уточнить: '+sceneState.question));
     if (context.recallFromEnding) result.append(element('p','Без нового события память подбирается по принятой концовке.'));
     if (context.recallLimited) result.append(element('p','Части длинного романа просмотрены выборочно.'));
-    sceneReferences(result,context.references,'memory');
+    const explanation=element('div');
+    renderSceneLogic(explanation,context.scenePlan);
+    if (!explanation.hidden) result.append(explanation);
+    const feedback=!generated && booksFormValue().prompt.trim() && context.recallFeedback ?
+      context.recallFeedback : null;
+    sceneReferences(result,context.references,'memory',feedback);
+    if (feedback?.marked?.length) {
+      const shown=new Set((context.references || []).map(x=>x.partId));
+      for (const id of feedback.marked.filter(id=>!shown.has(id))) {
+        const part=booksCurrent?.parts.find(p=>p.id===id);
+        if (!part) continue;
+        const row=element('p','Помечен как не по сюжету: '+part.title);
+        sceneRecallButton(row,id,false);
+        result.append(row);
+      }
+    }
     for (const [title,entries] of [
       ['Что знают герои',context.knowledge],
       ['Состояние мира',context.world],
@@ -184,7 +247,8 @@ function sceneRenderMemory(context, proposed = '', generated = false) {
     }
     sceneMoreMemory(result,context);
     if (!context.olderConsequences?.length && !context.identities?.length && !context.factHistory?.length &&
-        !context.storyThreads?.length && !context.references?.length && !context.knowledge?.length &&
+        !context.storyThreads?.length && !context.causalChains?.length && !context.observations?.length &&
+        !context.references?.length && !context.knowledge?.length &&
         !context.world?.length && !context.relatedFacts?.length && !context.aftermath?.text && !sceneState.question) {
       result.append(element('p','Для этого указания не нашлось связанных записей.'));
     }
@@ -338,6 +402,7 @@ function clearScenePlan() {
   $('bookScenePaid').checked=false;
   $('bookScenePaidRow').hidden=true;
   $('bookSceneModelRate').textContent='';
+  renderSceneLogic($('bookSceneLogic'),null);
 }
 function scenePlanInput(plan) {
   return {...plan.input,omit:[...plan.omit].sort(),literaryProfile:plan.profile};
@@ -420,15 +485,18 @@ async function refreshScenePlan(plan,initial=false) {
   const extra=(response.protected ? ' Защищённые строки включены.' : '')+
     (response.activeLessons ? ' Принятые стилистические уроки включены.' : '');
   const timeLabel=sceneTimeLabel(response.timeScope);
-  const model=response.model;
-  $('bookSceneModelRate').textContent=model?.message || 'Тариф не подтверждён.';
-  $('bookScenePaidRow').hidden=!model?.allowed || !model.paid;
+  const model=response.model, proposal=response.scenePlan?.mode==='proposal';
+  renderSceneLogic($('bookSceneLogic'),response.scenePlan);
+  $('bookSceneModelRate').textContent=proposal ? '' : (model?.message || 'Тариф не подтверждён.');
+  $('bookScenePaidRow').hidden=proposal || !model?.allowed || !model.paid;
   $('bookSceneSend').textContent=model?.paid ? 'Отправить платный запрос' : 'Отправить и написать';
-  $('bookSceneConsentStatus').textContent=model?.allowed ? (notice+extra+(timeLabel ? ' Время сцены: '+timeLabel+'.' : '')).trim() :
+  $('bookSceneConsentStatus').textContent=proposal ? 'Запрос не отправлен.' :
+    model?.allowed ? (notice+extra+(timeLabel ? ' Время сцены: '+timeLabel+'.' : '')).trim() :
     'Генерация остановлена: выбери доступную модель. Автоматической замены нет.';
   syncSceneSend();
   const count=response.choices.filter(row=>row.selected).length;
-  ringEvent(plan.input.id,model?.allowed ? 'previewReady' : 'previewError',
+  ringEvent(plan.input.id,model?.allowed && !proposal ? 'previewReady' : 'previewError',
+    proposal ? 'Это обсуждение, а не запрос.' :
     model?.allowed ? 'Подборка готова · материалов: '+count+'.' : 'Тариф модели не подтверждён.',{replaceStep:true});
 }
 $('bookSceneProfile').onchange=()=>{
@@ -546,6 +614,20 @@ function displayBookWarnings(draft) {
   const warnings = draft?.warnings || [];
   $('booksWarnings').replaceChildren(...warnings.map(text=>element('li',text)));
   $('booksConfirm').checked = false;
+}
+function displayLogicReview(draft) {
+  const panel=$('booksLogicReview'), list=$('booksLogicReviewList');
+  const rows=Array.isArray(draft?.logic_review) ? draft.logic_review : [];
+  const labels={supported:'Есть опора',attention:'Проверить',uncertain:'Неясно'};
+  list.replaceChildren(...rows.map(row=>{
+    const item=element('li');
+    item.append(element('span',labels[row.status] || 'Проверить','books-hint'),element('p',row.message));
+    if (row.quote) item.append(element('blockquote',row.quote));
+    if (row.priorQuote) item.append(element('blockquote','Было: '+row.priorQuote));
+    return item;
+  }));
+  panel.hidden=!rows.length;
+  panel.open=false;
 }
 function displayBookCraft(draft) {
   const panel = $('booksCraftNotes');
@@ -916,6 +998,7 @@ function booksShow(result) {
   booksSaveError = '';
   displayBookWarnings(draft);
   displayBookCraft(draft);
+  displayLogicReview(draft);
   sceneRenderMemory(draft?.context ?? result.context,draft?.aftermath ?? result.aftermath,true);
   manualOpen = false;
   reader()?.render(result);
@@ -1078,7 +1161,10 @@ booksEditor.oninput = event => {
   if (event && !['chapter','title','prompt','text','facts','tone','pov','memoryAnchor'].includes(event.target?.name)) return;
   clearScenePlan();
   ringEvent(booksCurrent?.book.id,'reset');
-  if (!event || ['chapter','text','prompt','pov','memoryAnchor'].includes(event.target?.name)) sceneClear('memory');
+  if (!event || ['chapter','text','prompt','pov','memoryAnchor','facts'].includes(event.target?.name)) {
+    sceneClear('memory');
+    displayLogicReview(null);
+  }
   studioClearPreview();
   booksSaveError = '';
   booksSyncActions();

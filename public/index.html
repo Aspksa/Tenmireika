@@ -621,6 +621,7 @@
                     </label>
                   </div>
                   <p id="bookSceneConsentStatus" class="books-hint" role="status"></p>
+                  <div id="bookSceneLogic" class="book-scene-logic" hidden></div>
                   <details id="bookSceneContinuity" hidden>
                     <summary id="bookSceneContinuityTitle">Проверить связь с книгой</summary>
                     <p class="books-hint">Это возможные расхождения. Сцена может объяснять изменения.</p>
@@ -650,6 +651,10 @@
                     <textarea name="text" maxlength="60000" rows="10" placeholder="Начните писать."></textarea>
                   </label>
                 </div>
+                <details id="booksLogicReview" class="books-optional books-craft-notes" hidden>
+                  <summary>Проверка задания</summary>
+                  <ul id="booksLogicReviewList"></ul>
+                </details>
                 <details id="booksCraftNotes" class="books-optional books-craft-notes" hidden>
                   <summary>Заметки к черновику · не канон</summary>
                   <section id="booksStyleNotesSection" hidden>
