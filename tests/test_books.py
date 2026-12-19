@@ -50,6 +50,7 @@ class BookWorkshop(unittest.TestCase):
         second = self.request('create',title='Другая история')['book']['id']
         original = self.request('capture',id=first,note='Королева-мать — 25 хвостов.')
         self.assertEqual(original['draft']['prompt'],'Королева-мать — 25 хвостов.')
+        self.assertEqual(original['draft']['captured_note'],'Королева-мать — 25 хвостов.')
         self.assertFalse(original['canon'])
         self.assertFalse(original['parts'])
         self.assertFalse(self.request('get',id=second)['draft'])
@@ -60,6 +61,7 @@ class BookWorkshop(unittest.TestCase):
         self.assertEqual(saved['draft']['prompt'],'Королева-мать — 25 хвостов.\n\nДочь — 20 хвостов.')
         for key in ('text','facts','chapter','title','warnings'):
             self.assertEqual(saved['draft'][key],draft[key])
+        self.assertEqual(saved['draft']['captured_note'],'Дочь — 20 хвостов.')
         self.assertFalse(saved['canon'])
         self.request('capture',id=first,note='ё'*4000,revision=saved['draft']['revision'],status=400)
         self.request('capture',id=first,note=' ',revision=saved['draft']['revision'],status=400)
@@ -67,6 +69,8 @@ class BookWorkshop(unittest.TestCase):
         self.stop()
         self.start()
         self.assertEqual(self.request('get',id=first)['draft'],saved['draft'])
+        revised=self.request('save',id=first,prompt='Другой замысел.',revision=saved['draft']['revision'])
+        self.assertNotIn('captured_note',revised['draft'])
         model.assert_not_called()
 
     @patch('server.completion')

@@ -7,7 +7,8 @@ const booksTabs = [['booksTabWrite','booksWriting'], ['booksTabCanon','booksReco
 let manualOpen = false;
 let booksSaveTimer = 0, booksSaving = null, booksSaveError = '', booksLeaving = false;
 const reader = () => window.tenBookReader;
-const sceneState = {memory:0, impact:0, question:''};
+const sceneState = {memory:0, impact:0, question:'', context:null, generated:false};
+let ringSignal = null, ringReport = '', ringReviewing = false;
 const sceneLabels = {
   continue:'Продолжить сцену', rewrite:'Переписать фрагмент', insert:'Вставить эпизод',
   write:'Написать новую сцену', impact:'Оценить последствия правки'
@@ -20,10 +21,11 @@ function sceneStatus(type, text) {
   const {status} = sceneNodes(type);
   status.textContent = text;
   status.hidden = !text;
+  if (type==='memory') booksRenderRings();
 }
 function sceneClear(type) {
   sceneState[type]++;
-  if (type==='memory') sceneState.question = '';
+  if (type==='memory') Object.assign(sceneState,{question:'',context:null,generated:false});
   sceneStatus(type,'');
   const {result} = sceneNodes(type);
   result.hidden = true;
@@ -90,6 +92,8 @@ function sceneReferences(parent, refs, type) {
 }
 function sceneRenderMemory(context, proposed = '', generated = false) {
   const {result} = sceneNodes('memory');
+  sceneState.context = context || null;
+  sceneState.generated = !!generated && !!context;
   result.replaceChildren();
   result.hidden = !context && !proposed;
   sceneState.question = typeof context?.question==='string' ? context.question.trim() : '';
@@ -222,8 +226,76 @@ function booksValidate() {
   if (!booksFields.namedItem('chapter').validity.valid) $('booksOptions').open = true;
   return booksEditor.reportValidity();
 }
+function booksRenderRings() {
+  const ring = window.tenBookRings;
+  if (!ring || !booksCurrent) return;
+  const {book,draft,parts}=booksCurrent;
+  const {prompt,pov,text}=booksFormValue();
+  const warnings=draft?.warnings || [];
+  const signal=ringSignal?.id===book.id ? ringSignal : null;
+  const phase=ringReviewing ? 'studio' : novelGenerationId===book.id ? 'engine' :
+    signal?.kind==='error' ? 'error' : warnings.length ? 'check' :
+    text.trim() ? 'reader' : prompt.trim() ? 'draft' : parts.length ? 'book' : 'idle';
+  const chapters=new Map();
+  for (const part of parts) chapters.set(part.chapter,(chapters.get(part.chapter)||0)+1);
+  ring.render({
+    id:book.id,title:book.title,premise:book.premise,chapters,phase,signal,busy:booksBusy,dirty:booksDirty(),
+    prompt,pov,hasParts:!!parts.length,hasProse:!!text.trim(),warnings,report:ringReport,
+    capture:draft?.captured_note && prompt.includes(draft.captured_note) ? draft.captured_note : '',
+    generated:sceneState.generated,memory:sceneState.context,memoryStatus:$('booksSceneStatus').textContent,
+    characters:sceneState.context?.characters || [],
+    hasSource:id=>parts.some(part=>part.id===id),
+    preview:()=>$('booksScenePreview').onclick(),
+    source:(id,ref)=>{
+      if (booksBusy || id!==booksCurrent?.book.id) return;
+      const source=booksCurrent.parts.find(part=>part.id===ref.partId && (ref.chapter==null || ref.chapter===part.chapter));
+      if (!source) return;
+      booksSwitchTab('booksTabCanon');
+      reader()?.goToPart(source.id,source.chapter,ref.paragraph || 1);
+    },
+    go:booksGoFromRing
+  });
+}
+function booksGoFromRing(node,chapter) {
+  if (!booksCurrent || booksBusy) return;
+  if (node==='studio') {
+    booksSwitchTab('booksTabStudio');
+    const target=ringReport ? $('studioReport') : $('studioMode');
+    target.scrollIntoView({block:'start'});
+    target.tabIndex=0;
+    target.focus({preventScroll:true});
+  } else if (node==='book') {
+    booksSwitchTab('booksTabCanon');
+    const part=booksCurrent.parts.find(p=>p.chapter===chapter);
+    if (part) reader()?.goToPart(part.id,part.chapter,1);
+  } else if (node==='reader') {
+    booksSwitchTab('booksTabWrite');
+    manualOpen=false;
+    const {text,title}=booksFormValue();
+    reader()?.draft(text,title);
+    booksSyncActions();
+    const page=$('booksDraftPage');
+    page.tabIndex=-1;
+    page.scrollIntoView({block:'start'});
+    page.focus({preventScroll:true});
+  } else if (node==='check' && !$('booksConflicts').hidden) {
+    booksSwitchTab('booksTabWrite');
+    $('booksConflicts').scrollIntoView({block:'center'});
+    $('booksConfirm').focus({preventScroll:true});
+  } else {
+    if (node==='engine' && preferences?.hasKey && $('booksGenerate').hidden) {
+      manualOpen=true;
+      booksSyncActions();
+    }
+    focusNovelNode(node==='check' ? 'canon' : node);
+  }
+}
 function novelRoute(kind,result,message,extra={}) {
   if (!result?.book?.id) return;
+  if (kind!=='select' && booksCurrent?.book.id===result.book.id) {
+    ringSignal={id:result.book.id,kind};
+    booksRenderRings();
+  }
   document.dispatchEvent(new CustomEvent('novel-route',{detail:{
     kind,id:result.book.id,title:result.book.title,message,...extra
   }}));
@@ -390,6 +462,7 @@ function booksSyncActions() {
     : dirty ? 'Изменения ещё не сохранены.'
     : draft ? 'Сохранено на ПК.' : '';
   $('booksDraftState').classList.toggle('books-save-error',!!booksSaveError);
+  booksRenderRings();
 }
 async function booksTask(work) {
   if (booksBusy) return;
@@ -435,6 +508,8 @@ function booksShow(result) {
   sceneClear('memory');
   if (!wasSameBook) {
     studioReset();
+    ringReport = '';
+    ringSignal = null;
     booksSwitchTab('booksTabWrite',false,false);
     $('booksPremiseDetails').open = false;
     $('booksOptions').open = false;
@@ -580,6 +655,7 @@ $('booksEditText').onclick = () => {
 booksEditor.oninput = event => {
   if (!event || ['chapter','text','prompt','pov'].includes(event.target?.name)) sceneClear('memory');
   studioClearPreview();
+  if (ringSignal?.kind==='error') ringSignal=null;
   booksSaveError = '';
   booksSyncActions();
   queueBookAutosave();
@@ -856,6 +932,8 @@ function studioQuote(parent, quote, refs, count, label='') {
 function studioShowReport(report) {
   const target = $('studioReport');
   target.replaceChildren();
+  ringReport = report ? report.title || 'Редакторский разбор' : '';
+  booksRenderRings();
   if (!report) return;
   target.append(element('h4',report.title || 'Редакторский разбор'));
   if (report.created_at) target.append(element('p',report.created_at,'studio-note'));
@@ -965,7 +1043,15 @@ $('studioRun').onclick = () => {
   studioTask(async id=>{
     studioClearPreview();
     studioStatus('Cloud.ru готовит разбор…');
-    const result = await api('books',{action:'editorRun',...preview.input,cloud:true,token:preview.token});
+    ringReviewing=true;
+    booksRenderRings();
+    let result;
+    try {
+      result = await api('books',{action:'editorRun',...preview.input,cloud:true,token:preview.token});
+    } finally {
+      ringReviewing=false;
+      booksRenderRings();
+    }
     const report = result.report || result;
     studioRender({...studioState,...result,history:result.history || [report,...(studioState.history||[])]});
     const {selection,text,mode} = preview.input;

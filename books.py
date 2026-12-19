@@ -277,6 +277,8 @@ def handle(db, data, completion=None):
         if len(joined)>4000:
             raise BookError(400,'В задумке уже много текста. Откройте черновик и освободите место перед добавлением.')
         draft['prompt'] = joined
+        draft['captured_note'] = note
+        draft.pop('context',None)
     if editing or action=='generate':
         from book_editor import lines, missing_locks
         draft = draft_fields(data,current)
@@ -294,6 +296,9 @@ def handle(db, data, completion=None):
             if missing_locks(db,ident,before,draft['text']):
                 raise BookError(409,'Модель изменила защищённый фрагмент. Старый черновик не перезаписан.')
         previous = current['draft'] or {}
+        captured = previous.get('captured_note','')
+        if captured and captured in draft['prompt']:
+            draft['captured_note'] = captured
         if editing and missing_locks(db,ident,previous.get('text',''),draft['text']):
             raise BookError(409,'Черновик меняет защищённый фрагмент. Сначала снимите защиту, если это задумано.')
         if editing and previous.get('facts',{})==draft['facts']:

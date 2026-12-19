@@ -88,6 +88,22 @@ class StoryMemoryScenarios(unittest.TestCase):
         self.assertNotIn('НЕ ИЗ ЭТОЙ',model.call_args.args[2][1]['content'])
 
     @patch('server.completion')
+    def test_ring_characters_are_mentioned_and_bound_to_the_current_book(self, model):
+        first=self.book()
+        other=self.book('Другой роман')
+        data=self.part(first,1,'Дочь навестила королеву-мать.',
+                       {'Персонаж · Королева-мать':'25 хвостов','Персонаж · Дочь':'20 хвостов',
+                        'Персонаж · Антон':'лекарь'})
+        self.part(other,1,'У неё семь хвостов.',{'Персонаж · Королева-мать':'7 хвостов'})
+        result=self.request('sceneContext',id=first,prompt='Королева-мать зовёт дочь.')
+        heroes=result['characters']
+        self.assertEqual({x['owner'] for x in heroes},{'Королева-мать','Дочь'})
+        self.assertTrue(all(x['partId']==data['parts'][0]['id'] for x in heroes))
+        self.assertNotIn('7 хвостов',str(heroes))
+        self.assertEqual(self.request('sceneContext',id=first,prompt='Ночь у озера.')['characters'],[])
+        model.assert_not_called()
+
+    @patch('server.completion')
     def test_ambiguity_requests_one_specific_answer_before_cloud(self, model):
         b=self.book()
         self.part(b,1,'Две родственницы вошли во двор.',

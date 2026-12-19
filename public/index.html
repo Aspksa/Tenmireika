@@ -18,6 +18,8 @@
   <script defer src="lab.js"></script>
   <script defer src="books.js"></script>
   <script defer src="book-reader.js"></script>
+  <script defer src="book-rings.js"></script>
+  <link rel="stylesheet" href="book-rings.css">
   <script defer src="novel-orbit.js"></script>
   <link rel="stylesheet" href="novel-orbit.css">
   <link rel="stylesheet" href="books.css">
@@ -485,6 +487,29 @@
           <h3 id="booksTitle"></h3>
           <p id="booksProgress" class="books-progress"></p>
         </div>
+        <details id="bookRings" class="book-rings">
+          <summary>Кольца романа</summary>
+          <div class="book-rings-sky" id="bookRingsSky" aria-label="Работа над романом">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <ellipse class="ring-inner" cx="50" cy="50" rx="26" ry="19"/>
+              <ellipse class="ring-middle" cx="50" cy="50" rx="33" ry="29"/>
+              <ellipse class="ring-outer" cx="50" cy="50" rx="44" ry="47"/>
+            </svg>
+            <div class="book-rings-center"><strong id="bookRingsTitle"></strong><small id="bookRingsStage" role="status"></small></div>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="draft" data-x="31" data-y="37" style="--x:31%;--y:37%">Черновик</button>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="heroes" data-x="69" data-y="37" style="--x:69%;--y:37%">Герои</button>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="canon" data-x="69" data-y="63" style="--x:69%;--y:63%">Канон</button>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="past" data-x="31" data-y="63" style="--x:31%;--y:63%">Прошлые сцены</button>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="plan" data-x="50" data-y="21" style="--x:50%;--y:21%">Замысел</button>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="engine" data-x="83" data-y="50" style="--x:83%;--y:50%">Движок</button>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="studio" data-x="50" data-y="79" style="--x:50%;--y:79%">Редакторская</button>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="check" data-x="17" data-y="50" style="--x:17%;--y:50%">Проверка</button>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="reader" data-x="18" data-y="17" style="--x:18%;--y:17%">Читалка</button>
+            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="book" data-x="82" data-y="83" style="--x:82%;--y:83%">Книга</button>
+            <span class="book-rings-ray" id="bookRingsRay" aria-hidden="true" hidden></span>
+          </div>
+          <section class="book-rings-details" id="bookRingsDetails" hidden></section>
+        </details>
         <div class="books-tabs" role="tablist" aria-label="Разделы романа">
           <button type="button" id="booksTabWrite" role="tab" aria-controls="booksWriting" aria-selected="true">Пишем</button>
           <button type="button" id="booksTabCanon" role="tab" aria-controls="booksRecords" aria-selected="false" tabindex="-1">Части и канон</button>

@@ -138,6 +138,30 @@ def snippets(parts, query):
     return result
 
 
+def scene_characters(canon, prompt, pov, text=''):
+    """Only show confirmed names with a mention, never infer who was in a scene."""
+    cue = norm((prompt+' '+pov+' '+text[:6000])[:10200])
+    found = {}
+    for label,row in canon.items():
+        pieces,kind = fact_fields(label)
+        value = row['value']
+        aliases = []
+        if norm(pieces[0]) in ('герой','героиня','персонаж') and len(pieces)>1:
+            owner = pieces[1]
+        elif kind in ('alias','known','unknown','location','appearance','condition') and len(pieces)>1:
+            owner = pieces[1]
+            if kind=='alias' and len(value)<=65:
+                aliases.append(value)
+        elif ' — ' in label:
+            owner = label.split(' — ',1)[0].strip()
+        else:
+            continue
+        if not owner or len(owner)>100 or not any(alias_in(cue,norm(n)) for n in [owner,*aliases]):
+            continue
+        found.setdefault(norm(owner),dict(owner=owner,text=(label+': '+value)[:440],partId=row['part_id']))
+    return list(found.values())[:12]
+
+
 def gather(current, prompt, pov='', text=''):
     kind,chapter,part_number = intent(prompt,current)
     if not prompt.strip() and text.strip():
@@ -182,7 +206,8 @@ def gather(current, prompt, pov='', text=''):
     if kind=='impact':
         question = 'Эта часть уже в книге. Сначала посмотри «Что затронет правка?» во вкладке «Части и канон».'
     return dict(intent=kind,label=LABELS[kind],references=references,knowledge=known,world=world,
-                relatedFacts=plain,aftermath=aftermath,question=question,targetChapter=chapter,targetPart=part_number)
+                relatedFacts=plain,aftermath=aftermath,question=question,targetChapter=chapter,targetPart=part_number,
+                characters=scene_characters(canon,prompt,pov,text))
 
 
 INTENT_GUIDE = {
