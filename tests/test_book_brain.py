@@ -92,3 +92,49 @@ class BookBrain(TestCase):
         self.assertEqual(self.request('bookGrowth',id=a)['lessons'][0]['applications'][0]['generation'],new['generation_id'])
         self.request('growthLesson',id=a,lessonId=lesson['id'],lessonStatus='undo')
         self.assertNotIn('author_style_habits',self.request('scenePreview',id=a,revision=new['revision'])['body'])
+
+    @patch('server.completion')
+    def test_bare_continue_recalls_old_source_from_accepted_ending_once(self, model):
+        first=self.request('create',title='Письмо под печатью')['book']['id']
+        foreign=self.request('create',title='Чужой роман')['book']['id']
+        old_text='Печать Сумерек треснула в руке у Анны.'
+        old=self.add_part(first,old_text,title='Старая печать')['parts'][0]
+        self.add_part(foreign,'Печать Сумерек раскололась. ЧУЖОЙ ТЕКСТ')
+        for opening in ('Утро было ясным.','Близилась зима.','Мира выпила чай.'):
+            self.add_part(first, opening)
+        tail='Антон увидел Печать Сумерек на письме.'
+        current=self.add_part(first,tail)
+        bundle=dict(id=first,prompt='Дальше.')
+        local=self.request('sceneContext',**bundle)
+        self.assertTrue(local['recallFromEnding'])
+        hits=local['references']
+        self.assertEqual(hits[0]['partId'],old['id'])
+        self.assertEqual(hits[0]['quote'],old_text)
+        self.assertNotIn(tail,[r['quote'] for r in hits])
+        self.assertNotIn('ЧУЖОЙ ТЕКСТ',str(hits))
+        original=self.request('scenePreview',**bundle)
+        self.assertEqual(json.loads(original['body'])['last_accepted'],tail)
+        source=next(choice for choice in original['choices'] if old_text in choice['value'])
+        new=self.request('scenePreview',**bundle,omit=[source['key']])
+        self.assertNotIn(old_text,new['body'])
+        self.assertEqual(self.request('get',id=first),current)
+        self.request('generate',**bundle,omit=[source['key']],cloud=True,token=original['token'],status=409)
+        model.assert_not_called()
+        model.return_value=json.dumps({'text':'Антон спрятал письмо.'})
+        completed=self.request('generate',**bundle,omit=[source['key']],cloud=True,token=new['token'])
+        model.assert_called_once()
+        self.assertEqual(model.call_args.args[2][-1]['content'],new['body'])
+        self.assertEqual(completed['parts'],current['parts'])
+
+    def test_indirect_recall_is_labelled_in_local_preview_and_not_promoted_to_fact(self):
+        ident=self.request('create',title='Дочь и корона')['book']['id']
+        older=self.add_part(ident,'Дочь не поклонилась матери. Шагнула к столу.')['parts'][0]
+        state=self.add_part(ident,'Снаружи падал снег.')
+        prompt='Дочь снова пошла против матери.'
+        preview=self.request('scenePreview',id=ident,prompt=prompt)
+        content=json.loads(preview['body'])
+        source=next(x for x in content['earlier_sources'] if x['partId']==older['id'])
+        self.assertIn('не подтверждение',source['evidence'])
+        self.assertNotIn('evidence',content['canon'])
+        self.assertIn('возможные параллели',preview['instruction'])
+        self.assertEqual(self.request('get',id=ident),state)

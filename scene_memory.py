@@ -191,7 +191,6 @@ def gather(current, prompt, pov='', text=''):
             world.append(dict(key=label,value=value[:400],partId=source,kind=field))
         elif field not in ('known','unknown','location','object','time','appearance','condition','aftermath') and len(plain)<16:
             plain.append(dict(key=label,value=value[:400],partId=source))
-    references = snippets(parts,query)
     aftermath = None
     if parts:
         last = parts[-1]
@@ -205,7 +204,7 @@ def gather(current, prompt, pov='', text=''):
         question = question or 'Что переписать? Открой или напиши черновик. Для принятой части используй «Что затронет правка?».'
     if kind=='impact':
         question = 'Эта часть уже в книге. Сначала посмотри «Что затронет правка?» во вкладке «Части и канон».'
-    return dict(intent=kind,label=LABELS[kind],references=references,knowledge=known,world=world,
+    return dict(intent=kind,label=LABELS[kind],knowledge=known,world=world,
                 relatedFacts=plain,aftermath=aftermath,question=question,targetChapter=chapter,targetPart=part_number,
                 characters=scene_characters(canon,prompt,pov,text))
 

@@ -113,6 +113,8 @@ function sceneRenderMemory(context, proposed = '', generated = false) {
     const chapter = Number.isSafeInteger(context.targetChapter) ? ' · глава '+context.targetChapter : '';
     result.append(element('p',label+chapter));
     if (sceneState.question) result.append(element('p','Нужно уточнить: '+sceneState.question));
+    if (context.recallFromEnding) result.append(element('p','Без нового события память подбирается по принятой концовке.'));
+    if (context.recallLimited) result.append(element('p','Части длинного романа просмотрены выборочно.'));
     sceneReferences(result,context.references,'memory');
     for (const [title,entries] of [
       ['Что знают герои',context.knowledge],

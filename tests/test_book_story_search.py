@@ -75,3 +75,21 @@ class BookStorySearchAPI(unittest.TestCase):
         self.assertNotIn('ЧЕРНОВИК',str(outcome))
         self.assertEqual(self.request('get',id=first['id']),draft)
         model.assert_not_called()
+
+
+class SceneRecallCoverage(unittest.TestCase):
+    def test_recall_from_early_part_after_hundreds_of_newer_parts(self):
+        quote='Янтарная застёжка была спрятана под ступенью.'
+        parts=[part(1,quote)]+[part(i,'Поднимался ветер.') for i in range(2,340)]
+        sources,limited=book_rag.recall(dict(parts=parts),'Янтарная застёжка')
+        self.assertTrue(limited)
+        self.assertEqual(sources[0]['quote'],quote)
+        self.assertEqual(sources[0]['partId'],1)
+
+    def test_same_quote_is_not_returned_twice_or_mistaken_for_a_new_fact(self):
+        quote='Старинное зеркало стояло у стены.'
+        parts=[part(1,quote),part(2,quote),part(3,'Стемнело.')]
+        sources,limited=book_rag.recall(dict(parts=parts),'Старинное зеркало')
+        self.assertFalse(limited)
+        self.assertEqual([x['quote'] for x in sources],[quote])
+        self.assertNotIn('evidence',sources[0])

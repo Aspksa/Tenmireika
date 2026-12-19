@@ -149,10 +149,13 @@ def rank(current, cue, graph=None, limit=4, *, spread=False, report=None):
         return []
     anchors=graph_anchors(graph or {},cue)
     accepted=current.get('parts',[])
-    recent=accepted[-MAX_PARTS:]
-    recent_ids={p['id'] for p in recent}
-    # A direct reference from the graph can recall a part outside the recent scan.
-    parts=[p for p in accepted if p['id'] in anchors and p['id'] not in recent_ids][:12]+recent
+    window=search_window(accepted,False,MAX_PARTS) if spread else accepted[-MAX_PARTS:]
+    within={p['id'] for p in window}
+    # A direct reference from the graph can recall a part outside the bounded scan.
+    extra=[p for p in accepted if p['id'] in anchors and p['id'] not in within][:12]
+    parts=extra+window
+    if report is not None and len(parts)<len(accepted):
+        report['sampled']=True
     corpus=[]
     df=Counter()
     scanned=0
@@ -202,6 +205,35 @@ def rank(current, cue, graph=None, limit=4, *, spread=False, report=None):
         if ref['partId'] not in result:
             result[ref['partId']]=(0.4,{**ref,'match':'lexical'})
     return [ref for _,ref in sorted(result.values(),key=lambda x:(x[0],x[1]['partId']),reverse=True)[:limit]]
+
+
+def recall(current, cue, graph=None, limit=4):
+    """Prepare a few explainable sources for the next scene, not an answer."""
+    scan={}
+    rows=rank(current,cue,graph,limit=limit*4,spread=True,report=scan)
+    accepted=current.get('parts',[])
+    last=accepted[-1] if accepted else {}
+    tail=last.get('text','')[-7000:]
+    keys=scene_memory.words(cue).keys()
+    relevant=[]
+    seen=set()
+    for row in rows:
+        quote=row['quote']
+        if not quote or quote in seen:
+            continue
+        if row['partId']==last.get('id') and row['kind']=='memory' and quote in tail:
+            continue  # This is already a separately selectable source.
+        if row['match']=='indirect':
+            shared=keys & scene_memory.words(quote).keys()
+            roles=concepts(scene_memory.norm(cue)) & _ROLES
+            if not shared and len(roles)<2:
+                continue  # A similar gesture alone does not connect two scenes.
+            row=dict(row,evidence='косвенный отрывок; не подтверждение события')
+        seen.add(quote)
+        relevant.append(row)
+        if len(relevant)==limit:
+            break
+    return relevant, bool(scan.get('sampled'))
 
 _QUERY_FILLER = re.compile(
     r'\b(?:где|когда|найди|покажи|впервые|в\s+первый\s+раз|в\s+какой\s+сцене|'
