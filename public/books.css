@@ -541,3 +541,11 @@
   }
 }
 @media (max-width:740px) { #booksRoom #booksNew #booksCreate :is(input,textarea) { font-size:16px; } }
+
+.book-scene-model {
+  display:grid; gap:5px; padding:9px 10px 10px; margin-block:7px;
+  background:#1b1611; border:1px solid var(--book-line); border-radius:8px;
+}
+#booksRoom #bookSceneProfile { min-width:0; max-width:100%; min-height:42px; padding:7px 9px; font:inherit; font-size:.84rem; }
+#booksRoom #bookScenePaidRow { min-height:38px; margin-top:1px; color:#f1d3a6; font-size:.8rem; }
+#bookSceneConsentStatus:empty { display:none; }

@@ -291,9 +291,16 @@ function clearScenePlan() {
   $('bookSceneInstruction').textContent='';
   $('bookSceneContinuity').hidden=true;
   $('bookSceneContinuityList').replaceChildren();
+  $('bookScenePaid').checked=false;
+  $('bookScenePaidRow').hidden=true;
+  $('bookSceneModelRate').textContent='';
 }
 function scenePlanInput(plan) {
-  return {...plan.input,omit:[...plan.omit].sort()};
+  return {...plan.input,omit:[...plan.omit].sort(),literaryProfile:plan.profile};
+}
+function syncSceneSend() {
+  $('bookSceneSend').disabled=booksBusy || !scenePlan?.token ||
+    !!(scenePlan.model?.paid && !$('bookScenePaid').checked);
 }
 function renderScenePreflight(checks) {
   const panel=$('bookSceneContinuity'), list=$('bookSceneContinuityList');
@@ -320,7 +327,11 @@ function renderScenePreflight(checks) {
 async function refreshScenePlan(plan,initial=false) {
   const request = ++plan.request;
   plan.token=null;
-  $('bookSceneSend').disabled=true;
+  plan.model=null;
+  $('bookScenePaid').checked=false;
+  $('bookScenePaidRow').hidden=true;
+  $('bookSceneModelRate').textContent='Проверяю тариф в каталоге Cloud.ru…';
+  syncSceneSend();
   $('bookSceneConsentStatus').textContent='Готовлю предпросмотр на ПК…';
   let response;
   try { response=await api('books',{action:'scenePreview',...scenePlanInput(plan)}); }
@@ -328,13 +339,16 @@ async function refreshScenePlan(plan,initial=false) {
     if (scenePlan===plan && request===plan.request) {
       const problem=error.message || 'Не удалось подготовить предпросмотр.';
       $('bookSceneConsentStatus').textContent=problem;
+      $('bookSceneModelRate').textContent='';
       ringEvent(plan.input.id,'previewError',problem);
     }
     return;
   }
   if (scenePlan!==plan || request!==plan.request) return;
   plan.token=response.token;
-  if (initial) {
+  plan.model=response.model;
+  if (initial || !plan.initialized) {
+    plan.initialized=true;
     renderScenePreflight(response.checks || []);
     const list=$('bookSceneSourceList');
     list.replaceChildren();
@@ -361,11 +375,23 @@ async function refreshScenePlan(plan,initial=false) {
     plan.input.text.trim() ? 'Будет заменён только черновик. ' : '';
   const extra=(response.protected ? ' Защищённые строки включены.' : '')+
     (response.activeLessons ? ' Принятые стилистические уроки включены.' : '');
-  $('bookSceneConsentStatus').textContent=notice+'Запрос может быть платным.'+extra;
-  $('bookSceneSend').disabled=booksBusy;
+  const model=response.model;
+  $('bookSceneModelRate').textContent=model?.message || 'Тариф не подтверждён.';
+  $('bookScenePaidRow').hidden=!model?.allowed || !model.paid;
+  $('bookSceneSend').textContent=model?.paid ? 'Отправить платный запрос' : 'Отправить и написать';
+  $('bookSceneConsentStatus').textContent=model?.allowed ? (notice+extra).trim() :
+    'Генерация остановлена: выбери доступную модель. Автоматической замены нет.';
+  syncSceneSend();
   const count=response.choices.filter(row=>row.selected).length;
-  ringEvent(plan.input.id,'previewReady','Подборка готова · материалов: '+count+'.',{replaceStep:true});
+  ringEvent(plan.input.id,model?.allowed ? 'previewReady' : 'previewError',
+    model?.allowed ? 'Подборка готова · материалов: '+count+'.' : 'Тариф модели не подтверждён.',{replaceStep:true});
 }
+$('bookSceneProfile').onchange=()=>{
+  if (!scenePlan || booksBusy) return;
+  scenePlan.profile=$('bookSceneProfile').value;
+  refreshScenePlan(scenePlan);
+};
+$('bookScenePaid').onchange=syncSceneSend;
 function booksRenderRings() {
   const ring = window.tenBookRings;
   if (!ring || !booksCurrent) return;
@@ -617,7 +643,7 @@ function booksSyncActions() {
     dirty ? 'dirty' : draft ? 'saved' : '');
   booksRenderRings();
   booksRenderBrain();
-  $('bookSceneSend').disabled=booksBusy || !scenePlan?.token;
+  syncSceneSend();
 }
 async function booksTask(work) {
   if (booksBusy) return;
@@ -1000,8 +1026,9 @@ $('booksGenerate').onclick = () => {
   booksTask(async () => {
     await settleBookAutosave();
     const input=booksPayload();
-    const plan={input,omit:new Set(),request:0,token:null};
+    const plan={input,omit:new Set(),request:0,token:null,profile:'free',model:null};
     scenePlan=plan;
+    $('bookSceneProfile').value=plan.profile;
     $('bookSceneChoices').open=false;
     $('bookSceneExact').open=false;
     $('bookSceneConsent').hidden=false;
@@ -1020,14 +1047,14 @@ $('bookSceneCancel').onclick = () => {
 };
 $('bookSceneSend').onclick = () => {
   const plan=scenePlan;
-  if (booksBusy || !plan?.token || !booksValidate()) return;
+  if (booksBusy || !plan?.token || (plan.model?.paid && !$('bookScenePaid').checked) || !booksValidate()) return;
   booksTask(async () => {
     await settleBookAutosave();
     if (scenePlan!==plan || JSON.stringify(plan.input)!==JSON.stringify(booksPayload())) {
       clearScenePlan();
       throw new Error('Черновик изменился. Открой предпросмотр заново.');
     }
-    const payload={...scenePlanInput(plan),token:plan.token};
+    const payload={...scenePlanInput(plan),token:plan.token,confirmPaid:$('bookScenePaid').checked};
     clearScenePlan();
     const starting = booksCurrent;
     novelGenerationId = starting.book.id;
@@ -1040,7 +1067,7 @@ $('bookSceneSend').onclick = () => {
       const notes = result.draft.warnings || [];
       if (notes.length) novelRoute('conflict',result,'Движок вернул черновик с предупреждениями · '+notes.length+'. Канон не изменён.');
       else novelRoute('draft',result,'Движок вернул черновик. Канон не изменён.');
-      booksReport('Черновик готов. Прочитайте его и примите, если всё подходит.');
+      booksReport('Черновик готов'+(result.draft.literary_model?.label ? ' · '+result.draft.literary_model.label : '')+'. Прочитайте его перед принятием.');
       if (booksRoom.open && !$('booksWriting').hidden) reader()?.restore('booksTabWrite');
     } catch (error) {
       novelRoute('error',starting,'Черновик не обновлён. '+error.message);

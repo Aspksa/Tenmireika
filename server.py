@@ -17,6 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 import books
+import literary_models
 import book_editor
 
 from project_settings import ProjectSettings, valid_model
@@ -364,12 +365,21 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
             if path == '/api/books':
                 key, model = self.server.settings.snapshot()
-                write_scene = (lambda messages: completion(key,model,messages,max_tokens=5500,require_complete=True)) if key else None
+                route=model_options=None
+                action=data.get('action') if isinstance(data,dict) else None
+                if action in ('scenePreview','generate') and 'literaryProfile' in data:
+                    profile=data['literaryProfile']
+                    if not isinstance(profile,str) or profile not in literary_models.PROFILES:
+                        raise books.BookError(400,'Неизвестный режим литературной модели.')
+                    model_options=literary_models.options(literary_models.rates())
+                    route=next(row for row in model_options if row['key']==profile)
+                selected_model=route['id'] if route else model
+                write_scene = (lambda messages: completion(key,selected_model,messages,max_tokens=5500,require_complete=True)) if key else None
                 with closing(sqlite3.connect(self.server.database)) as db:
                     if isinstance(data,dict) and str(data.get('action','')).startswith('editor'):
                         review = (lambda messages: completion(key,model,messages,max_tokens=2600)) if key else None
                         return self.json(200, book_editor.handle(db,data,review))
-                    return self.json(200, books.handle(db, data, write_scene))
+                    return self.json(200, books.handle(db, data, write_scene, route=route, model_options=model_options))
             if path == '/api/topics':
                 with closing(sqlite3.connect(self.server.database)) as db:
                     return self.json(200, update_topics(db, data))

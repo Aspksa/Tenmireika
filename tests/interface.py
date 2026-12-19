@@ -14,7 +14,12 @@ from server import ClientError, create_server
 
 @contextmanager
 def running_server(key=''):
-    with TemporaryDirectory() as directory:
+    sample_rates = {
+        'GigaChat/GigaChat-4-708B-A41': ('0','0'),
+        'deepseek-ai/DeepSeek-V4.1-Flash-1214': ('24.4122','122'),
+        'qwen/qwen3.7-flash': ('5.34','23.14'),
+    }
+    with TemporaryDirectory() as directory, patch('literary_models.rates',return_value=sample_rates):
         with create_server(0, Path(directory) / 'test.sqlite3', key) as server:
             thread = Thread(target=server.serve_forever)
             thread.start()

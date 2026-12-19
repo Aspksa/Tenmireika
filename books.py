@@ -177,9 +177,9 @@ def omissions(data):
     return set(items)
 
 
-def preview_digest(current, messages):
+def preview_digest(current, messages, route=None):
     # Snapshot equality, not authentication. Any changed book version or payload invalidates it.
-    raw = json.dumps([current['book']['id'],current['book']['version'],messages],ensure_ascii=False,sort_keys=True)
+    raw = json.dumps([current['book']['id'],current['book']['version'],messages,route],ensure_ascii=False,sort_keys=True)
     return sha256(raw.encode()).hexdigest()
 
 
@@ -368,7 +368,7 @@ def change_shelf(db, data, action):
             db.execute('UPDATE novel_drafts SET payload=? WHERE novel=?',(json.dumps(draft,ensure_ascii=False),ident))
         return dict(books=shelf(db),trash=trash_shelf(db))
 
-def handle(db, data, completion=None):
+def handle(db, data, completion=None, *, route=None, model_options=None):
     if not isinstance(data,dict):
         raise BookError(400,'Неверный формат запроса.')
     action = data.get('action')
@@ -457,9 +457,11 @@ def handle(db, data, completion=None):
         prepared=prepare_scene(current,draft,keep,omissions(data),book_growth.active_rules(db,ident))
         messages,choices,memory,merge,_=prepared
         continuity=book_continuity.inspect(current,slot,prompt=draft['prompt'],facts=draft['facts'])
-        return dict(checks=continuity['checks'],token=preview_digest(current,messages),choices=choices,
+        token=preview_digest(current,messages,route) if route is None or route['allowed'] else None
+        return dict(checks=continuity['checks'],token=token,choices=choices,
                     body=messages[-1]['content'],instruction=messages[0]['content'],continuation=merge,
-                    protected=len(prepared[-1].get('protected_excerpts',[])),activeLessons=len(prepared[-1].get('author_style_habits',[])))
+                    protected=len(prepared[-1].get('protected_excerpts',[])),activeLessons=len(prepared[-1].get('author_style_habits',[])),
+                    model=route,models=model_options)
     if action=='acceptEdited':
         version = data.get('book_version')
         if type(version) is not int or version != current['book']['version']:
@@ -495,10 +497,17 @@ def handle(db, data, completion=None):
             keep = [line for line in lines(db,ident) if line in before]
             applied = book_growth.active_rules(db,ident)
             prepared=prepare_scene(current,draft,keep,omissions(data),applied)
-            if 'token' in data or data.get('omit'):
-                if data.get('token')!=preview_digest(current,prepared[0]):
-                    raise BookError(409,'Контекст изменился. Откройте предпросмотр заново.')
+            if route is not None:
+                if not route['allowed']:
+                    raise BookError(409,route['message']+' Другую модель автоматически не подставляю.')
+                if route['paid'] and data.get('confirmPaid') is not True:
+                    raise BookError(400,'Отдельно подтвердите возможное списание за выбранную модель.')
+            if route is not None or 'token' in data or data.get('omit'):
+                if data.get('token')!=preview_digest(current,prepared[0],route):
+                    raise BookError(409,'Контекст, модель или цена изменились. Откройте предпросмотр заново.')
             draft = generate(current,draft,completion,keep,prepared)
+            if route is not None:
+                draft['literary_model']={key:route[key] for key in ('id','label','paid')}
             generated_text = draft['text'][len(before)+2:] if prepared[3] else draft['text']
             if missing_locks(db,ident,before,draft['text']):
                 raise BookError(409,'Модель изменила защищённый фрагмент. Старый черновик не перезаписан.')

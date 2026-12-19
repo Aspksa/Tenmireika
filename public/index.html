@@ -608,6 +608,18 @@
                 </div>
                 <section id="bookSceneConsent" class="studio-preview" aria-labelledby="bookSceneConsentTitle" hidden>
                   <h4 id="bookSceneConsentTitle">Перед отправкой в Cloud.ru</h4>
+                  <div class="book-scene-model">
+                    <label for="bookSceneProfile">Модель для этой сцены</label>
+                    <select id="bookSceneProfile" aria-describedby="bookSceneModelRate">
+                      <option value="free">По умолчанию · GigaChat 4 708B</option>
+                      <option value="deepseek">Сложная сцена · DeepSeek V4.1 Flash</option>
+                      <option value="qwen">Быстрый набросок · Qwen3.7 Flash</option>
+                    </select>
+                    <p id="bookSceneModelRate" class="books-hint"></p>
+                    <label id="bookScenePaidRow" class="books-check" hidden>
+                      <input id="bookScenePaid" type="checkbox"> Подтверждаю платный запрос
+                    </label>
+                  </div>
                   <p id="bookSceneConsentStatus" class="books-hint" role="status"></p>
                   <details id="bookSceneContinuity" hidden>
                     <summary id="bookSceneContinuityTitle">Проверить связь с книгой</summary>
