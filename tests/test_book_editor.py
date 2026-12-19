@@ -11,6 +11,8 @@ class EditorHTTPTests(test_books.BookWorkshop):
     test_capture_is_local_and_preserves_book_draft = None
     test_begin_first_scene_from_saved_premise = None
     test_accept_edited_text_and_new_conflicts_in_one_step = None
+    test_scene_tones_keep_same_author_event_and_single_pov = None
+    test_scene_style_notes_local_isolated_and_not_canon = None
     test_shelf_editor_canon_and_restart = None
     test_generation_only_after_consent_and_same_book = None
     test_stale_tab_cannot_overwrite_and_invalid_facts_do_not_save = None

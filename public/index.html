@@ -507,6 +507,17 @@
                 <textarea name="text" maxlength="60000" rows="10" placeholder="Начните писать."></textarea>
               </label>
             </div>
+            <details id="booksCraftNotes" class="books-optional books-craft-notes" hidden>
+              <summary>Заметки к черновику · не канон</summary>
+              <section id="booksStyleNotesSection" hidden>
+                <h4>Повторы в тексте</h4>
+                <ul id="booksStyleNotes"></ul>
+              </section>
+              <section id="booksPlotSuggestionsSection" hidden>
+                <h4>Возможные продолжения</h4>
+                <ul id="booksPlotSuggestions"></ul>
+              </section>
+            </details>
             <div id="booksConflicts" hidden>
               <h4>Проверьте изменения канона</h4>
               <ul id="booksWarnings"></ul>
@@ -518,10 +529,22 @@
             </div>
             <p id="booksDraftState" class="books-draft-state" aria-live="polite"></p>
             <details id="booksOptions" class="books-optional">
-              <summary>Номер главы, название и факты</summary>
+              <summary>Настройки части</summary>
               <div class="books-fields">
                 <label>Глава<input name="chapter" type="number" min="1" max="9999" required></label>
                 <label>Название части<input name="title" maxlength="120" placeholder="Необязательно"></label>
+              </div>
+              <div class="books-craft-fields">
+                <label>Тон сцены
+                  <select name="tone">
+                    <option value="restrained">Сдержанная</option>
+                    <option value="tense">Напряжённая</option>
+                    <option value="warm">Тёплая</option>
+                  </select>
+                </label>
+                <label>Чьими глазами
+                  <input name="pov" maxlength="100" placeholder="Например: Тэнри (необязательно)">
+                </label>
               </div>
               <details id="booksFacts">
                 <summary>Факты для канона <span id="booksFactCount"></span></summary>

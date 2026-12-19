@@ -7,6 +7,10 @@ const booksTabs = [['booksTabWrite','booksWriting'], ['booksTabCanon','booksReco
 let manualOpen = false;
 let booksSaveTimer = 0, booksSaving = null, booksSaveError = '', booksLeaving = false;
 const reader = () => window.tenBookReader;
+const bookToneLabels = new Map([
+  ['restrained','Сдержанная'], ['tense','Напряжённая'], ['warm','Тёплая']
+]);
+const bookTone = value => bookToneLabels.has(value) ? value : 'restrained';
 const bookTabKey = id=>'tenmireika.books.tab.'+id;
 function lastBookTab(id) {
   try { if (localStorage.getItem(bookTabKey(id))==='booksTabCanon') return 'booksTabCanon'; } catch {}
@@ -64,9 +68,10 @@ function booksReport(message, error = false) {
 }
 function booksFormValue() {
   const values = {};
-  for (const name of ['chapter','title','prompt','text','facts']) {
-    values[name] = booksFields.namedItem(name).value;
+  for (const name of ['chapter','title','prompt','text','facts','tone','pov']) {
+    values[name] = booksFields.namedItem(name)?.value ?? '';
   }
+  values.tone = bookTone(values.tone);
   return values;
 }
 function booksDirty() {
@@ -85,6 +90,26 @@ function displayBookWarnings(draft) {
   const warnings = draft?.warnings || [];
   $('booksWarnings').replaceChildren(...warnings.map(text=>element('li',text)));
   $('booksConfirm').checked = false;
+}
+function displayBookCraft(draft) {
+  const panel = $('booksCraftNotes');
+  const notes = $('booksStyleNotes'), ideas = $('booksPlotSuggestions');
+  const repeated = (Array.isArray(draft?.style_notes) ? draft.style_notes : [])
+    .filter(note=>typeof note?.phrase==='string' && note.phrase.trim())
+    .map(note=>{
+      const refs = (Array.isArray(note.parts) ? note.parts : [])
+        .filter(part=>Number.isInteger(part?.chapter) && part.chapter>0)
+        .map(part=>'гл. '+part.chapter);
+      return element('li','«'+note.phrase+'»'+(refs.length ? ' · '+[...new Set(refs)].join(', ') : ''));
+    });
+  const suggestions = (Array.isArray(draft?.plot_suggestions) ? draft.plot_suggestions : [])
+    .filter(text=>typeof text==='string' && text.trim()).map(text=>element('li',text));
+  notes.replaceChildren(...repeated);
+  ideas.replaceChildren(...suggestions);
+  $('booksStyleNotesSection').hidden = !repeated.length;
+  $('booksPlotSuggestionsSection').hidden = !suggestions.length;
+  panel.hidden = !repeated.length && !suggestions.length;
+  panel.open = false;
 }
 function saveBookDraft() {
   stopBookSaveTimer();
@@ -110,6 +135,7 @@ function saveBookDraft() {
         booksCurrent = result;
         booksSaved = snapshot;
         displayBookWarnings(result.draft);
+        displayBookCraft(result.draft);
       }
       completed = true;
       return true;
@@ -146,7 +172,7 @@ function booksSyncActions() {
   const dirty = booksDirty();
   $('booksClose').disabled = booksBusy;
   if ($('booksShowMap')) $('booksShowMap').disabled = booksBusy && !novelGenerationId;
-  booksEditor.querySelectorAll('button, input, textarea').forEach(item => item.disabled = booksBusy);
+  booksEditor.querySelectorAll('button, input, textarea, select').forEach(item => item.disabled = booksBusy);
   $('booksCreate').querySelectorAll('button, input, textarea').forEach(item => item.disabled = booksBusy);
   $('booksList').querySelectorAll('button').forEach(item => item.disabled = booksBusy);
   for (const [tab] of booksTabs) $(tab).disabled = booksBusy && !(novelGenerationId && tab==='booksTabCanon');
@@ -255,12 +281,14 @@ function booksShow(result) {
   const values = {
     chapter:draft?.chapter ?? previous?.chapter ?? 1, title:draft?.title ?? '',
     prompt:draft?.prompt ?? '', text:draft?.text ?? '',
+    tone:bookTone(draft?.tone ?? previous?.tone), pov:draft?.pov ?? '',
     facts:Object.entries(draft?.facts || {}).map(([key,value]) => key+': '+value).join('\n')
   };
   Object.entries(values).forEach(([name,value]) => booksFields.namedItem(name).value = value);
   booksSaved = JSON.stringify(booksFormValue());
   booksSaveError = '';
   displayBookWarnings(draft);
+  displayBookCraft(draft);
   manualOpen = false;
   reader()?.render(result);
   reader()?.draft(values.text,values.title);
@@ -281,7 +309,7 @@ function booksShow(result) {
   if (activeTab) reader()?.restore(activeTab[0]);
 }
 function booksPayload() {
-  const {chapter,title,prompt,text,facts} = booksFormValue();
+  const {chapter,title,prompt,text,facts,tone,pov} = booksFormValue();
   const entries = new Map();
   for (const line of facts.split('\n')) {
     if (!line.trim()) continue;
@@ -293,7 +321,7 @@ function booksPayload() {
     if (entries.has(key)) throw new Error('Факт «'+key+'» указан дважды.');
     entries.set(key,line.slice(colon+1).trim());
   }
-  return {id:booksCurrent.book.id, chapter:Number(chapter), title,prompt,text,
+  return {id:booksCurrent.book.id, chapter:Number(chapter), title,prompt,text,tone,pov:pov.trim(),
           facts:Object.fromEntries(entries),revision:booksCurrent.draft?.revision};
 }
 function focusNovelNode(node) {
@@ -388,7 +416,9 @@ booksEditor.onsubmit = event => {
 $('booksGenerate').onclick = () => {
   if (booksBusy || !booksValidate()) return;
   const replacing = !!booksFields.namedItem('text').value.trim();
-  const scope = 'В Cloud.ru уйдут указание, фрагменты и канон только этого романа. Запрос может быть платным.';
+  const {tone,pov} = booksFormValue();
+  const scope = 'В Cloud.ru уйдут указание, фрагменты и канон только этого романа. Запрос может быть платным.'
+    +' Тон: '+bookToneLabels.get(tone).toLowerCase()+'.'+(pov.trim() ? ' Точка зрения: '+pov.trim()+'.' : '');
   const effect = replacing ? ' При успешной генерации текущий черновик будет заменён. Принятые части не изменятся.' : '';
   if (!window.confirm(scope+effect+' Продолжить?')) return;
   booksTask(async () => {

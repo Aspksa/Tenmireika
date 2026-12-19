@@ -122,3 +122,12 @@
 .studio-conclusion { margin: 5px 0; padding: 8px 10px; border-left: 2px solid #5b9c9b; color: #dbf1ed; overflow-wrap: anywhere }
 .studio-conclusion.studio-caution { border-left-color: #b38061; color: #ffcdaf }
 #booksRoom [data-read-anchor]:focus { outline: 2px solid #a9ddf7; outline-offset: 3px }
+
+#booksOptions select { display: block; width: 100%; min-width: 0;
+  background: #0a1119; border: 1px solid var(--book-line); padding: 10px;
+  border-radius: 9px; color: var(--paper); font-size: 15px; font-weight: 400 }
+.books-craft-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr));
+  gap: 12px; margin: 10px 0 }
+.books-craft-notes h4 { margin: 8px 0 3px; font-size: 13px }
+.books-craft-notes ul { margin: 0 0 5px; padding-inline-start: 20px;
+  font-size: 13px; overflow-wrap: anywhere }

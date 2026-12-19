@@ -166,3 +166,62 @@ class BookWorkshop(unittest.TestCase):
         self.request('save',id=a,text='Потерянная версия.',revision=first['revision'],status=409)
         self.assertEqual(self.request('get',id=a)['draft'],second)
         self.assertEqual(self.request('get',id='0'*32,status=404)['error'],'Роман не найден.')
+
+    @patch('server.completion')
+    def test_scene_tones_keep_same_author_event_and_single_pov(self, model):
+        first=self.request('create',title='Тихая долина',premise='Мельница просыпается до рассвета.')
+        ident=first['book']['id']
+        book=self.request('acceptEdited',id=ident,book_version=first['book']['version'],chapter=1,
+                          title='До приезда',text='Анна ждала у двери.',pov='Анна',tone='warm')
+        self.assertEqual(book['parts'][0]['pov'],'Анна')
+        self.assertEqual(book['parts'][0]['tone'],'warm')
+        event='Дочь открывает ставни и находит письмо.'
+        revision=None
+        messages=[]
+        for tone in ('restrained','tense','warm'):
+            model.return_value=json.dumps({'title':'Письмо','text':'Она открыла ставни.',
+                                           'pov':'дочь','facts':{},'plot_suggestions':['Возможен спор позднее.']})
+            state=self.request('generate',id=ident,chapter=1,prompt=event,text='',pov='дочь',
+                               tone=tone,revision=revision,cloud=True)
+            revision=state['draft']['revision']
+            self.assertEqual(state['draft']['tone'],tone)
+            self.assertEqual(state['draft']['pov'],'дочь')
+            self.assertEqual(state['draft']['plot_suggestions'],['Возможен спор позднее.'])
+            self.assertEqual(len(state['parts']),1)
+            self.assertFalse(state['canon'])
+            messages.append(model.call_args.args[2])
+        self.assertEqual(model.call_count,3)
+        self.assertEqual(len({m[0]['content'] for m in messages}),3)
+        self.assertEqual(len({m[1]['content'] for m in messages}),1)
+        context=json.loads(messages[0][1]['content'])
+        self.assertEqual(context['author_prompt'],event)
+        self.assertEqual(context['pov'],'дочь')
+        self.assertEqual(context['previous_pov'],'Анна')
+        for rule in ('Одна точка зрения','Войди через действие','Показывай пространство',
+                     'послевкусие','не вводи нового родственника'):
+            self.assertIn(rule,messages[0][0]['content'])
+        self.request('generate',id=ident,tone='automatic',revision=revision,cloud=True,status=400)
+        self.assertEqual(model.call_count,3)
+
+    @patch('server.completion')
+    def test_scene_style_notes_local_isolated_and_not_canon(self,model):
+        first=self.request('create',title='Одна книга')['book']
+        other=self.request('create',title='Вторая книга')['book']
+        prior=self.request('acceptEdited',id=first['id'],book_version=first['version'],chapter=1,
+                           text='В зале воцарилась тишина.',tone='tense',pov='Анна')
+        self.request('acceptEdited',id=other['id'],book_version=other['version'],chapter=1,
+                     text='Время остановилось.')
+        edited=self.request('save',id=first['id'],chapter=1,text='Воцарилась тишина. Время остановилось.')
+        self.assertEqual(edited['draft']['tone'],'tense')
+        self.assertEqual(edited['draft']['pov'],'')
+        self.assertEqual(edited['draft']['style_notes'],[{'phrase':'воцарилась тишина',
+                            'parts':[{'id':prior['parts'][0]['id'],'chapter':1}]}])
+        self.assertFalse(edited['draft']['warnings'])
+        model.assert_not_called()
+        self.stop()
+        self.start()
+        self.assertEqual(self.request('get',id=first['id'])['draft'],edited['draft'])
+        model.return_value=json.dumps({'text':'Она прислушалась.','pov':'Слуга','facts':{}})
+        result=self.request('generate',id=first['id'],revision=edited['draft']['revision'],cloud=True,pov='Анна')
+        self.assertIn('другую точку зрения',result['draft']['warnings'][0])
+        self.assertFalse(result['canon'])
