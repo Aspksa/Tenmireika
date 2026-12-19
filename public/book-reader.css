@@ -1,0 +1,27 @@
+.book-page {
+  box-sizing: border-box;
+  width: min(100%, 70ch);
+  margin: 0 auto;
+  padding: clamp(16px, 3.8vw, 40px);
+  border-radius: 12px;
+  background: #18212b;
+  color: #f0e9dd;
+  font: clamp(1.05rem, 0.99rem + 0.27vw, 1.24rem)/1.78 Georgia, 'Times New Roman', serif;
+  overflow-wrap: anywhere;
+}
+.book-page h3, .book-page h4 { margin: 0 0 .85em; font-family: inherit; line-height: 1.28; }
+.book-page h3 { font-size: 1.5em; }
+.book-page h4 { font-size: 1.16em; }
+.book-page p { margin: 0 0 .84em; white-space: pre-line; }
+.book-page p:last-child { margin-bottom: 0; }
+.book-page hr { width: 18%; margin: 1.4em auto; opacity: .35; }
+.book-page-seam { margin: 1.25em 0; text-align:center; color: #cabb98; line-height: 1; }
+.book-chapter-choice { display: flex; flex-wrap: wrap; align-items: center; gap: .45em .75em; margin-bottom: 12px; }
+.book-chapter-choice select { color: #e8eef5; background: #18212b; border: 1px solid #48566a; border-radius: 7px; padding: 6px 9px; font: inherit; }
+#booksRecords.books-records { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
+#booksDraftPage { margin-block: 4px; }
+#booksEditText { justify-self: start; }
+@media (max-width: 640px) {
+  .book-page { padding: 12px; border-radius: 8px; line-height:1.67; }
+  .book-chapter-choice select { min-height: 38px; }
+}

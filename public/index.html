@@ -17,9 +17,11 @@
   <script defer src="vk.js"></script>
   <script defer src="lab.js"></script>
   <script defer src="books.js"></script>
+  <script defer src="book-reader.js"></script>
   <script defer src="novel-orbit.js"></script>
   <link rel="stylesheet" href="novel-orbit.css">
   <link rel="stylesheet" href="books.css">
+  <link rel="stylesheet" href="book-reader.css">
   <link rel="stylesheet" href="lab.css">
   <link rel="stylesheet" href="vk.css">
 </head>
@@ -498,6 +500,8 @@
               <button type="button" id="booksManual" class="books-action">Писать вручную</button>
             </div>
             <p id="booksCloudHint" class="books-hint"></p>
+            <article id="booksDraftPage" class="book-page" aria-label="Текст черновика" hidden></article>
+            <button type="button" id="booksEditText" class="books-action books-quiet" hidden>Редактировать текст</button>
             <div id="booksManuscript" class="books-manuscript" hidden>
               <label>Текст части
                 <textarea name="text" maxlength="60000" rows="10" placeholder="Начните писать."></textarea>
