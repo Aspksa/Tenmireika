@@ -61,7 +61,9 @@ def check(page, url, new_scene, release):
     expect(details).to_contain_text('20 хвостов')
     details.locator('li').filter(has_text='25 хвостов').get_by_role('button',name='К связям героя').click()
     expect(brain.locator('.brain-map [aria-pressed=true]')).to_have_attribute('aria-label','Королева-мать')
-    brain.locator('summary').first.click()
+    expect(page.locator('#bookRingsSky')).to_be_hidden()
+    page.click('#bookRings > summary')
+    expect(page.locator('#bookBrainBody')).to_be_hidden()
     assert not new_scene.is_set()
     node('canon').click()
     expect(details).to_contain_text('Локальная подборка')
@@ -107,7 +109,7 @@ def check(page, url, new_scene, release):
     brain.get_by_role('tab',name='Развитие').click()
     brain.get_by_role('button',name='Не подошло').click()
     expect(brain).to_contain_text('Отзыв к этому черновику: Не подошло')
-    brain.locator('summary').first.click()
+    page.click('#bookRings > summary')
     node('check').click()
     expect(details).to_contain_text('В каноне: 25 хвостов')
     expect(details).to_contain_text('В черновике: 24 хвоста')
@@ -162,9 +164,19 @@ def check(page, url, new_scene, release):
     expect(brain).to_contain_text('Связей пока нет')
     expect(brain.locator('.brain-map')).to_have_count(0)
     assert not errors, errors
-    for width in (320,390,1440):
+    page.click('#bookRings > summary')
+    expect(page.locator('#bookBrainBody')).to_be_hidden()
+    for width in (320,390,768,1080,1440):
         page.set_viewport_size(dict(width=width,height=870))
+        assert page.locator('#booksRoom').evaluate('el=>el.scrollWidth<=el.clientWidth+2'),width
         assert brain.evaluate('el=>el.scrollWidth <= el.clientWidth+1'),width
+        positions=page.evaluate('''() => {
+          const guide=document.getElementById('booksGuide').getBoundingClientRect();
+          const work=document.getElementById('booksManuscriptColumn').getBoundingClientRect();
+          return {right:guide.left>=work.right && Math.abs(guide.top-work.top)<5,
+            stacked:guide.bottom<=work.top+2 && Math.abs(guide.left-work.left)<2};
+        }''')
+        assert positions['right' if width>=1080 else 'stacked'],(width,positions)
         assert page.locator('#bookRingsSky').evaluate('''el=>{
           const hits=[...el.querySelectorAll('button[data-node]')].map(b=>b.getBoundingClientRect());
           const box=el.getBoundingClientRect();
@@ -192,4 +204,4 @@ if __name__ == '__main__':
         finally:
             release.set()
             browser.close()
-    print('Кольца романа: точный источник, карта героя, отправленный контекст, ошибка, принятие и 3 ширины прошли.')
+    print('Кольца романа: точный источник, карта героя, отправленный контекст, ошибка, принятие и правая панель на 5 ширинах прошли.')

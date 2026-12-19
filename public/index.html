@@ -489,202 +489,215 @@
           <h3 id="booksTitle"></h3>
           <p id="booksProgress" class="books-progress"></p>
         </div>
-        <details id="bookRings" class="book-rings">
-          <summary>Кольца романа</summary>
-          <div class="book-rings-sky" id="bookRingsSky" aria-label="Работа над романом">
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <ellipse class="ring-inner" cx="50" cy="50" rx="26" ry="19"/>
-              <ellipse class="ring-middle" cx="50" cy="50" rx="33" ry="29"/>
-              <ellipse class="ring-outer" cx="50" cy="50" rx="44" ry="47"/>
-            </svg>
-            <div class="book-rings-center"><strong id="bookRingsTitle"></strong><span role="status"><button type="button" class="book-rings-stage" id="bookRingsStage" aria-controls="bookRingsDetails" aria-expanded="false"></button></span></div>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="draft" data-x="31" data-y="37" style="--x:31%;--y:37%">Черновик</button>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="heroes" data-x="69" data-y="37" style="--x:69%;--y:37%">Герои</button>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="canon" data-x="69" data-y="63" style="--x:69%;--y:63%">Канон</button>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="past" data-x="31" data-y="63" style="--x:31%;--y:63%">Прошлые сцены</button>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="plan" data-x="50" data-y="21" style="--x:50%;--y:21%">Замысел</button>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="engine" data-x="83" data-y="50" style="--x:83%;--y:50%">Движок</button>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="studio" data-x="50" data-y="79" style="--x:50%;--y:79%">Редакторская</button>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="check" data-x="17" data-y="50" style="--x:17%;--y:50%">Проверка</button>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="reader" data-x="18" data-y="17" style="--x:18%;--y:17%">Читалка</button>
-            <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="book" data-x="82" data-y="83" style="--x:82%;--y:83%">Книга</button>
-            <span class="book-rings-ray" id="bookRingsRay" aria-hidden="true" hidden></span>
-          </div>
-          <section class="book-rings-details" id="bookRingsDetails" hidden></section>
-        </details>
-        <details id="bookBrain" class="books-optional" hidden>
-          <summary>Мозг романа</summary>
-          <div id="bookBrainBody"></div>
-        </details>
-        <div class="books-tabs" role="tablist" aria-label="Разделы романа">
-          <button type="button" id="booksTabWrite" role="tab" aria-controls="booksWriting" aria-selected="true">Пишем</button>
-          <button type="button" id="booksTabCanon" role="tab" aria-controls="booksRecords" aria-selected="false" tabindex="-1">Части и канон</button>
-          <button type="button" id="booksTabStudio" role="tab" aria-controls="booksStudio" aria-selected="false" tabindex="-1">Редакторская</button>
-        </div>
-        <section id="booksWriting" role="tabpanel" aria-labelledby="booksTabWrite">
-          <form id="booksEditor">
-            <label id="booksPromptLabel">Что дальше?
-              <textarea name="prompt" maxlength="4000" rows="2" placeholder="Например: утром королева зовёт дочь на разговор."></textarea>
-            </label>
-            <div class="books-actions books-first-actions">
-              <button type="button" id="booksGenerate" class="books-action books-primary">Написать часть</button>
-              <button type="button" id="booksManual" class="books-action">Писать вручную</button>
-            </div>
-            <p id="booksCloudHint" class="books-hint"></p>
-            <section id="bookSceneConsent" class="studio-preview" aria-labelledby="bookSceneConsentTitle" hidden>
-              <h4 id="bookSceneConsentTitle">Перед отправкой в Cloud.ru</h4>
-              <p id="bookSceneConsentStatus" class="books-hint" role="status"></p>
-              <details id="bookSceneChoices"><summary>Факты и отрывки · можно исключить</summary><ul id="bookSceneSourceList"></ul></details>
-              <details id="bookSceneExact"><summary>Точный текст запроса</summary>
-                <pre id="bookScenePayload" tabindex="0"></pre>
-                <details><summary>Инструкции движку</summary><pre id="bookSceneInstruction" tabindex="0"></pre></details>
-              </details>
-              <div class="books-actions">
-                <button id="bookSceneSend" type="button" class="books-action books-primary">Отправить и написать</button>
-                <button id="bookSceneCancel" type="button" class="books-action books-quiet">Отмена</button>
+        <div class="books-desk">
+          <aside class="books-guide" id="booksGuide" aria-labelledby="booksGuideTitle">
+            <h4 id="booksGuideTitle">Навигатор романа</h4>
+            <details id="bookRings" class="book-rings" name="book-guide">
+              <summary>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".7"/></svg>
+                <span>Кольца романа</span>
+              </summary>
+              <div class="book-rings-sky" id="bookRingsSky" aria-label="Работа над романом">
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  <ellipse class="ring-inner" cx="50" cy="50" rx="26" ry="19"/>
+                  <ellipse class="ring-middle" cx="50" cy="50" rx="33" ry="29"/>
+                  <ellipse class="ring-outer" cx="50" cy="50" rx="44" ry="47"/>
+                </svg>
+                <div class="book-rings-center"><strong id="bookRingsTitle"></strong><span role="status"><button type="button" class="book-rings-stage" id="bookRingsStage" aria-controls="bookRingsDetails" aria-expanded="false"></button></span></div>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="draft" data-x="31" data-y="37" style="--x:31%;--y:37%">Черновик</button>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="heroes" data-x="69" data-y="37" style="--x:69%;--y:37%">Герои</button>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="canon" data-x="69" data-y="63" style="--x:69%;--y:63%">Канон</button>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="past" data-x="31" data-y="63" style="--x:31%;--y:63%">Прошлые сцены</button>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="plan" data-x="50" data-y="21" style="--x:50%;--y:21%">Замысел</button>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="engine" data-x="83" data-y="50" style="--x:83%;--y:50%">Движок</button>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="studio" data-x="50" data-y="79" style="--x:50%;--y:79%">Редакторская</button>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="check" data-x="17" data-y="50" style="--x:17%;--y:50%">Проверка</button>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="reader" data-x="18" data-y="17" style="--x:18%;--y:17%">Читалка</button>
+                <button type="button" aria-controls="bookRingsDetails" aria-expanded="false" data-node="book" data-x="82" data-y="83" style="--x:82%;--y:83%">Книга</button>
+                <span class="book-rings-ray" id="bookRingsRay" aria-hidden="true" hidden></span>
               </div>
-            </section>
-            <details id="booksSceneMemory" class="books-optional books-scene-panel">
-              <summary>Память сцены</summary>
-              <p class="books-hint">Что движок подберёт из принятых частей для этого указания и точки зрения. Без Cloud.ru.</p>
-              <button id="booksScenePreview" type="button" class="books-action books-quiet">Проверить память</button>
-              <p id="booksSceneStatus" class="books-hint" role="status" hidden></p>
-              <div id="booksSceneResult" class="books-scene-result" hidden></div>
+              <section class="book-rings-details" id="bookRingsDetails" hidden></section>
             </details>
-            <article id="booksDraftPage" class="book-page" aria-label="Текст черновика" hidden></article>
-            <button type="button" id="booksEditText" class="books-action books-quiet" hidden>Редактировать текст</button>
-            <div id="booksManuscript" class="books-manuscript" hidden>
-              <label>Текст части
-                <textarea name="text" maxlength="60000" rows="10" placeholder="Начните писать."></textarea>
-              </label>
-            </div>
-            <details id="booksCraftNotes" class="books-optional books-craft-notes" hidden>
-              <summary>Заметки к черновику · не канон</summary>
-              <section id="booksStyleNotesSection" hidden>
-                <h4>Повторы в тексте</h4>
-                <ul id="booksStyleNotes"></ul>
-              </section>
-              <section id="booksPlotSuggestionsSection" hidden>
-                <h4>Возможные продолжения</h4>
-                <ul id="booksPlotSuggestions"></ul>
-              </section>
+            <details id="bookBrain" class="books-optional" name="book-guide" hidden>
+              <summary>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><path d="M5 7l7 11 7-11M5 7h14"/><circle cx="5" cy="7" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="12" cy="18" r="2"/></svg>
+                <span>Мозг романа</span>
+              </summary>
+              <div id="bookBrainBody"></div>
             </details>
-            <div id="booksConflicts" hidden>
-              <h4>Проверьте изменения канона</h4>
-              <ul id="booksWarnings"></ul>
-              <label class="books-check"><input id="booksConfirm" type="checkbox"> Принимаю перечисленные изменения канона</label>
+          </aside>
+          <div class="books-manuscript-column" id="booksManuscriptColumn">
+            <div class="books-tabs" role="tablist" aria-label="Разделы романа">
+              <button type="button" id="booksTabWrite" role="tab" aria-controls="booksWriting" aria-selected="true">Пишем</button>
+              <button type="button" id="booksTabCanon" role="tab" aria-controls="booksRecords" aria-selected="false" tabindex="-1">Части и канон</button>
+              <button type="button" id="booksTabStudio" role="tab" aria-controls="booksStudio" aria-selected="false" tabindex="-1">Редакторская</button>
             </div>
-            <div id="booksDraftActions" class="books-actions" hidden>
-              <button type="button" id="booksAccept" class="books-action books-primary" disabled>Принять часть</button>
-              <button type="submit" id="booksSave" class="books-action books-quiet">Сохранить черновик</button>
-            </div>
-            <p id="booksDraftState" class="books-draft-state" aria-live="polite"></p>
-            <details id="booksOptions" class="books-optional">
-              <summary>Настройки части</summary>
-              <div class="books-fields">
-                <label>Глава<input name="chapter" type="number" min="1" max="9999" required></label>
-                <label>Название части<input name="title" maxlength="120" placeholder="Необязательно"></label>
-              </div>
-              <div class="books-craft-fields">
-                <label>Тон сцены
-                  <select name="tone">
-                    <option value="restrained">Сдержанная</option>
-                    <option value="tense">Напряжённая</option>
-                    <option value="warm">Тёплая</option>
-                  </select>
+            <section id="booksWriting" role="tabpanel" aria-labelledby="booksTabWrite">
+              <form id="booksEditor">
+                <label id="booksPromptLabel">Что дальше?
+                  <textarea name="prompt" maxlength="4000" rows="2" placeholder="Например: утром королева зовёт дочь на разговор."></textarea>
                 </label>
-                <label>Чьими глазами
-                  <input name="pov" maxlength="100" placeholder="Например: Тэнри (необязательно)">
-                </label>
-              </div>
-              <details id="booksFacts">
-                <summary>Факты для канона <span id="booksFactCount"></span></summary>
-                <label>Один факт на строку
-                  <textarea name="facts" rows="4" spellcheck="false" placeholder="Место встречи: дворцовая библиотека"></textarea>
-                </label>
-                <p>Формат: «что: значение». Факты сохраняются в каноне после принятия части.</p>
-                <details>
-                  <summary>Примеры для памяти сцены</summary>
-                  <ul>
-                    <li>Знает · Мирай · Тайна: знает кто открыл дверь</li>
-                    <li>Не знает · Дочь · Тайна: источник печати</li>
-                    <li>Место · Антон: кузня</li>
-                    <li>Предмет · ключ: у Мирай</li>
-                    <li>Псевдоним · Старшая сестра: Лена</li>
-                  </ul>
+                <div class="books-actions books-first-actions">
+                  <button type="button" id="booksGenerate" class="books-action books-primary">Написать часть</button>
+                  <button type="button" id="booksManual" class="books-action">Писать вручную</button>
+                </div>
+                <p id="booksCloudHint" class="books-hint"></p>
+                <section id="bookSceneConsent" class="studio-preview" aria-labelledby="bookSceneConsentTitle" hidden>
+                  <h4 id="bookSceneConsentTitle">Перед отправкой в Cloud.ru</h4>
+                  <p id="bookSceneConsentStatus" class="books-hint" role="status"></p>
+                  <details id="bookSceneChoices"><summary>Факты и отрывки · можно исключить</summary><ul id="bookSceneSourceList"></ul></details>
+                  <details id="bookSceneExact"><summary>Точный текст запроса</summary>
+                    <pre id="bookScenePayload" tabindex="0"></pre>
+                    <details><summary>Инструкции движку</summary><pre id="bookSceneInstruction" tabindex="0"></pre></details>
+                  </details>
+                  <div class="books-actions">
+                    <button id="bookSceneSend" type="button" class="books-action books-primary">Отправить и написать</button>
+                    <button id="bookSceneCancel" type="button" class="books-action books-quiet">Отмена</button>
+                  </div>
+                </section>
+                <details id="booksSceneMemory" class="books-optional books-scene-panel">
+                  <summary>Память сцены</summary>
+                  <p class="books-hint">Что движок подберёт из принятых частей для этого указания и точки зрения. Без Cloud.ru.</p>
+                  <button id="booksScenePreview" type="button" class="books-action books-quiet">Проверить память</button>
+                  <p id="booksSceneStatus" class="books-hint" role="status" hidden></p>
+                  <div id="booksSceneResult" class="books-scene-result" hidden></div>
                 </details>
+                <article id="booksDraftPage" class="book-page" aria-label="Текст черновика" hidden></article>
+                <button type="button" id="booksEditText" class="books-action books-quiet" hidden>Редактировать текст</button>
+                <div id="booksManuscript" class="books-manuscript" hidden>
+                  <label>Текст части
+                    <textarea name="text" maxlength="60000" rows="10" placeholder="Начните писать."></textarea>
+                  </label>
+                </div>
+                <details id="booksCraftNotes" class="books-optional books-craft-notes" hidden>
+                  <summary>Заметки к черновику · не канон</summary>
+                  <section id="booksStyleNotesSection" hidden>
+                    <h4>Повторы в тексте</h4>
+                    <ul id="booksStyleNotes"></ul>
+                  </section>
+                  <section id="booksPlotSuggestionsSection" hidden>
+                    <h4>Возможные продолжения</h4>
+                    <ul id="booksPlotSuggestions"></ul>
+                  </section>
+                </details>
+                <div id="booksConflicts" hidden>
+                  <h4>Проверьте изменения канона</h4>
+                  <ul id="booksWarnings"></ul>
+                  <label class="books-check"><input id="booksConfirm" type="checkbox"> Принимаю перечисленные изменения канона</label>
+                </div>
+                <div id="booksDraftActions" class="books-actions" hidden>
+                  <button type="button" id="booksAccept" class="books-action books-primary" disabled>Принять часть</button>
+                  <button type="submit" id="booksSave" class="books-action books-quiet">Сохранить черновик</button>
+                </div>
+                <p id="booksDraftState" class="books-draft-state" aria-live="polite"></p>
+                <details id="booksOptions" class="books-optional">
+                  <summary>Настройки части</summary>
+                  <div class="books-fields">
+                    <label>Глава<input name="chapter" type="number" min="1" max="9999" required></label>
+                    <label>Название части<input name="title" maxlength="120" placeholder="Необязательно"></label>
+                  </div>
+                  <div class="books-craft-fields">
+                    <label>Тон сцены
+                      <select name="tone">
+                        <option value="restrained">Сдержанная</option>
+                        <option value="tense">Напряжённая</option>
+                        <option value="warm">Тёплая</option>
+                      </select>
+                    </label>
+                    <label>Чьими глазами
+                      <input name="pov" maxlength="100" placeholder="Например: Тэнри (необязательно)">
+                    </label>
+                  </div>
+                  <details id="booksFacts">
+                    <summary>Факты для канона <span id="booksFactCount"></span></summary>
+                    <label>Один факт на строку
+                      <textarea name="facts" rows="4" spellcheck="false" placeholder="Место встречи: дворцовая библиотека"></textarea>
+                    </label>
+                    <p>Формат: «что: значение». Факты сохраняются в каноне после принятия части.</p>
+                    <details>
+                      <summary>Примеры для памяти сцены</summary>
+                      <ul>
+                        <li>Знает · Мирай · Тайна: знает кто открыл дверь</li>
+                        <li>Не знает · Дочь · Тайна: источник печати</li>
+                        <li>Место · Антон: кузня</li>
+                        <li>Предмет · ключ: у Мирай</li>
+                        <li>Псевдоним · Старшая сестра: Лена</li>
+                      </ul>
+                    </details>
+                  </details>
+                </details>
+              </form>
+              <details id="booksPremiseDetails" class="books-optional" hidden>
+                <summary>Задумка романа</summary>
+                <p id="booksPremise"></p>
               </details>
-            </details>
-          </form>
-          <details id="booksPremiseDetails" class="books-optional" hidden>
-            <summary>Задумка романа</summary>
-            <p id="booksPremise"></p>
-          </details>
-        </section>
-        <section id="booksStudio" class="books-studio" role="tabpanel" aria-labelledby="booksTabStudio" hidden>
-          <div class="studio-content">
-            <p class="studio-note">Разбор не меняет рукопись и канон. Редактор задаёт вопросы и предлагает варианты, окончательное решение за автором.</p>
-            <p id="studioStatus" role="status" aria-live="polite"></p>
-            <p id="studioError" role="alert" hidden></p>
-            <div class="studio-tools">
-              <label>Инструмент<select id="studioMode"></select></label>
-              <p id="studioDescription" class="studio-note"></p>
-              <button type="button" id="studioGoWrite" class="books-action books-quiet">Перейти к тексту и выделить фрагмент</button>
-              <label id="studioFocusRow">На что обратить внимание <span>(необязательно)</span>
-                <input id="studioFocus" maxlength="1600" placeholder="Например: Мирай слишком рано догадалась о тайне">
-              </label>
-              <p class="studio-note" id="studioSelection"></p>
-              <div class="books-actions">
-                <button id="studioPreview" type="button" class="books-action">Показать, что уйдёт в Cloud.ru</button>
-              </div>
-            </div>
-            <section id="studioSend" class="studio-preview" aria-labelledby="studioPreviewTitle" hidden>
-              <h4 id="studioPreviewTitle">Предпросмотр запроса</h4>
-              <p id="studioPreviewInfo" class="studio-note"></p>
-              <pre id="studioPreviewText" tabindex="0"></pre>
-              <p class="studio-note">Запрос может быть платным. Рукопись не меняется.</p>
-              <div class="books-actions">
-                <button id="studioRun" type="button" class="books-action books-primary">Подтвердить и отправить</button>
-                <button id="studioCancel" type="button" class="books-action">Закрыть предпросмотр</button>
+            </section>
+            <section id="booksStudio" class="books-studio" role="tabpanel" aria-labelledby="booksTabStudio" hidden>
+              <div class="studio-content">
+                <p class="studio-note">Разбор не меняет рукопись и канон. Редактор задаёт вопросы и предлагает варианты, окончательное решение за автором.</p>
+                <p id="studioStatus" role="status" aria-live="polite"></p>
+                <p id="studioError" role="alert" hidden></p>
+                <div class="studio-tools">
+                  <label>Инструмент<select id="studioMode"></select></label>
+                  <p id="studioDescription" class="studio-note"></p>
+                  <button type="button" id="studioGoWrite" class="books-action books-quiet">Перейти к тексту и выделить фрагмент</button>
+                  <label id="studioFocusRow">На что обратить внимание <span>(необязательно)</span>
+                    <input id="studioFocus" maxlength="1600" placeholder="Например: Мирай слишком рано догадалась о тайне">
+                  </label>
+                  <p class="studio-note" id="studioSelection"></p>
+                  <div class="books-actions">
+                    <button id="studioPreview" type="button" class="books-action">Показать, что уйдёт в Cloud.ru</button>
+                  </div>
+                </div>
+                <section id="studioSend" class="studio-preview" aria-labelledby="studioPreviewTitle" hidden>
+                  <h4 id="studioPreviewTitle">Предпросмотр запроса</h4>
+                  <p id="studioPreviewInfo" class="studio-note"></p>
+                  <pre id="studioPreviewText" tabindex="0"></pre>
+                  <p class="studio-note">Запрос может быть платным. Рукопись не меняется.</p>
+                  <div class="books-actions">
+                    <button id="studioRun" type="button" class="books-action books-primary">Подтвердить и отправить</button>
+                    <button id="studioCancel" type="button" class="books-action">Закрыть предпросмотр</button>
+                  </div>
+                </section>
+                <div id="studioProtection" class="studio-protection" hidden>
+                  <h4>Строки, которые нельзя менять</h4>
+                  <p class="studio-note">Выдели строку во вкладке «Пишем», затем вернись сюда и закрепи её. Защита действует в этом романе.</p>
+                  <div class="books-actions">
+                    <button type="button" id="studioLock" class="books-action">Защитить выделенное</button>
+                    <button type="button" id="studioCheck" class="books-action">Проверить черновик локально</button>
+                  </div>
+                  <ul id="studioLocks"></ul>
+                  <ul id="studioMissing" aria-label="Строки, которых нет в черновике"></ul>
+                </div>
+                <div id="studioReport" class="studio-report"></div>
+                <details id="studioArchive" class="studio-archive" hidden>
+                  <summary>История разборов</summary>
+                  <div id="studioHistory"></div>
+                </details>
               </div>
             </section>
-            <div id="studioProtection" class="studio-protection" hidden>
-              <h4>Строки, которые нельзя менять</h4>
-              <p class="studio-note">Выдели строку во вкладке «Пишем», затем вернись сюда и закрепи её. Защита действует в этом романе.</p>
-              <div class="books-actions">
-                <button type="button" id="studioLock" class="books-action">Защитить выделенное</button>
-                <button type="button" id="studioCheck" class="books-action">Проверить черновик локально</button>
-              </div>
-              <ul id="studioLocks"></ul>
-              <ul id="studioMissing" aria-label="Строки, которых нет в черновике"></ul>
+            <div class="books-records" id="booksRecords" role="tabpanel" aria-labelledby="booksTabCanon" hidden>
+              <section aria-labelledby="booksPartsTitle">
+                <h4 id="booksPartsTitle">Принятые части</h4>
+                <div id="booksParts"></div>
+              </section>
+              <details id="booksSceneImpact" class="books-optional books-scene-panel">
+                <summary>Что затронет правка?</summary>
+                <p class="books-hint">Проверка покажет сцены, которые могут зависеть от правки. Принятый текст не изменится.</p>
+                <label>Принятая часть <select id="booksImpactPart"></select></label>
+                <label>Что планируете изменить
+                  <textarea id="booksImpactChange" rows="2" maxlength="4000" placeholder="Например: Мирай не узнаёт, кто открыл дверь."></textarea>
+                </label>
+                <button type="button" id="booksImpactPreview" class="books-action books-quiet">Проверить последствия</button>
+                <p id="booksImpactStatus" class="books-hint" role="status" hidden></p>
+                <div id="booksImpactResult" class="books-scene-result" hidden></div>
+              </details>
+              <section aria-labelledby="booksCanonTitle">
+                <h4 id="booksCanonTitle">Подтверждённый канон</h4>
+                <dl id="booksCanon"></dl>
+              </section>
             </div>
-            <div id="studioReport" class="studio-report"></div>
-            <details id="studioArchive" class="studio-archive" hidden>
-              <summary>История разборов</summary>
-              <div id="studioHistory"></div>
-            </details>
           </div>
-        </section>
-        <div class="books-records" id="booksRecords" role="tabpanel" aria-labelledby="booksTabCanon" hidden>
-          <section aria-labelledby="booksPartsTitle">
-            <h4 id="booksPartsTitle">Принятые части</h4>
-            <div id="booksParts"></div>
-          </section>
-          <details id="booksSceneImpact" class="books-optional books-scene-panel">
-            <summary>Что затронет правка?</summary>
-            <p class="books-hint">Проверка покажет сцены, которые могут зависеть от правки. Принятый текст не изменится.</p>
-            <label>Принятая часть <select id="booksImpactPart"></select></label>
-            <label>Что планируете изменить
-              <textarea id="booksImpactChange" rows="2" maxlength="4000" placeholder="Например: Мирай не узнаёт, кто открыл дверь."></textarea>
-            </label>
-            <button type="button" id="booksImpactPreview" class="books-action books-quiet">Проверить последствия</button>
-            <p id="booksImpactStatus" class="books-hint" role="status" hidden></p>
-            <div id="booksImpactResult" class="books-scene-result" hidden></div>
-          </details>
-          <section aria-labelledby="booksCanonTitle">
-            <h4 id="booksCanonTitle">Подтверждённый канон</h4>
-            <dl id="booksCanon"></dl>
-          </section>
         </div>
       </section>
     </div>
