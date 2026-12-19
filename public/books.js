@@ -503,6 +503,7 @@ function studioSync() {
   $('studioRun').disabled ||= !studioPreviewData || !preferences?.hasKey;
   $('studioLock').disabled ||= !chosen.trim();
   $('studioHistory').querySelectorAll('button').forEach(button=>button.disabled=booksBusy);
+  $('studioReport').querySelectorAll('.studio-citation').forEach(button=>button.disabled=booksBusy);
   $('studioLocks').querySelectorAll('button').forEach(button=>button.disabled=booksBusy);
   const apply = $('studioApply');
   if (apply) apply.disabled = booksBusy || !studioReplacement || studioText.value!==studioReplacement.text;
@@ -565,7 +566,83 @@ function studioInput(id) {
   const mode = Number(studioSelect.value);
   const blind = mode === 14;
   return {id,mode,text:blind ? '' : studioText.value,selection:blind ? '' : studioSelection(),
-          focus:blind ? '' : $('studioFocus').value};
+          focus:blind ? '' : $('studioFocus').value,
+          ...(blind ? {} : {chapter:Number(booksFields.namedItem('chapter').value)})};
+}
+const studioKindLabels = new Map([
+  ['fact','Наблюдение по тексту'], ['conflict','Возможная несостыковка'],
+  ['suggestion','Совет редактора'], ['hypothesis','Предположение']
+]);
+function studioCitationAddress(ref) {
+  const formatChapter = Number.isInteger(ref.chapter) && ref.chapter>0 ? 'Глава '+ref.chapter+' · ' : '';
+  if (ref.origin==='draft') return formatChapter+'Черновик · абзац '+ref.paragraph;
+  const number=booksCurrent?.parts?.filter(part=>part.chapter===ref.chapter).findIndex(
+    part=>part.id===ref.partId);
+  return formatChapter+(number>=0 ? 'часть '+(number+1) : 'принятая часть')+' · абзац '+ref.paragraph;
+}
+function studioOpenCitation(ref, quote, bookId) {
+  if (booksBusy || !bookId || booksCurrent?.book.id!==bookId) return;
+  const part = ref.origin==='accepted'
+    ? booksCurrent.parts.find(item=>item.id===ref.partId && item.chapter===ref.chapter)
+    : null;
+  const text = ref.origin==='draft' ? studioText.value : part?.text;
+  if (typeof text!=='string' || typeof quote!=='string' || !quote ||
+      !Number.isSafeInteger(ref.offset) || ref.offset<0 ||
+      !Number.isSafeInteger(ref.paragraph) || ref.paragraph<1) {
+    studioStatus('Не удалось найти точный источник цитаты.',true);
+    return;
+  }
+  // The backend counts Unicode code points and normalizes newlines.
+  // Map that offset back to the original textarea's UTF-16 indices.
+  const units=text.match(/\r\n|[\s\S]/gu) || [];
+  const needle=quote.replace(/\r\n?/g,'\n');
+  const matched=units.slice(ref.offset,ref.offset+Array.from(needle).length).join('');
+  const start=units.slice(0,ref.offset).join('').length;
+  if (ref.offset>=units.length || matched.replace(/\r\n?/g,'\n')!==needle ||
+      (ref.origin==='draft' && Number.isInteger(ref.chapter) &&
+        ref.chapter!==Number(booksFields.namedItem('chapter').value))) {
+    studioStatus('Цитата больше не совпадает с указанным местом. Запустите разбор заново.',true);
+    return;
+  }
+  if (ref.origin==='draft') {
+    booksSwitchTab('booksTabWrite');
+    booksOpenManuscript();
+    studioText.setSelectionRange(start,start+matched.length);
+    return;
+  }
+  if (!reader()?.goToPart) {
+    studioStatus('Не удалось открыть читалку для этой цитаты.',true);
+    return;
+  }
+  booksSwitchTab('booksTabCanon');
+  if (!reader().goToPart(part.id,part.chapter,ref.paragraph)) {
+    booksSwitchTab('booksTabStudio');
+    studioStatus('Точный абзац не найден. Не стала открывать другое совпадение.',true);
+  }
+}
+function studioQuote(parent, quote, refs, count, label='') {
+  if (!quote) return;
+  if (label) parent.append(element('p',label,'studio-note'));
+  parent.append(element('blockquote',quote));
+  const citations=Array.isArray(refs) ? refs.filter(ref=>ref &&
+    ['draft','accepted'].includes(ref.origin) && Number.isSafeInteger(ref.paragraph) &&
+    ref.paragraph>0 && Number.isSafeInteger(ref.offset) && ref.offset>=0) : [];
+  if (!citations.length) return;
+  const total=Number.isSafeInteger(count) ? Math.max(count,citations.length) : citations.length;
+  if (total>1) {
+    const extra=total>citations.length ? ' Показано мест: '+citations.length+'.' : '';
+    parent.append(element('p','Совпадений: '+total+'. Выберите место.'+extra,'studio-note studio-ambiguity'));
+  }
+  const sources=element('div',null,'studio-citations');
+  const bookId=booksCurrent?.book.id;
+  citations.forEach((ref,i)=>{
+    const address=studioCitationAddress(ref)+(total>1 ? ' · совпадение '+(i+1) : '');
+    const button=element('button',address,'studio-citation');
+    button.type='button';
+    button.onclick=()=>studioOpenCitation(ref,quote,bookId);
+    sources.append(button);
+  });
+  parent.append(sources);
 }
 function studioShowReport(report) {
   const target = $('studioReport');
@@ -573,10 +650,20 @@ function studioShowReport(report) {
   if (!report) return;
   target.append(element('h4',report.title || 'Редакторский разбор'));
   if (report.created_at) target.append(element('p',report.created_at,'studio-note'));
+  if (report.contextLabel) target.append(element('p',report.contextLabel,'studio-note'));
+  if (report.status==='no_findings') target.append(
+    element('p','Проблем не найдено в просмотренном отрывке.','studio-conclusion'));
+  if (report.status==='insufficient') target.append(
+    element('p','Недостаточно текста для уверенного вывода.','studio-conclusion studio-caution'));
+  if (report.summary) target.append(element('p',report.summary,'studio-note'));
   if (report.unverifiedCount) target.append(element('p','Часть цитат редактора не совпала с текстом и скрыта. Советы без точной цитаты не считаются доказательством.','studio-note'));
   for (const finding of report.findings || []) {
     const item = element('section',null,'studio-finding');
-    if (finding.quote) item.append(element('blockquote',finding.quote));
+    const label=studioKindLabels.get(finding.kind);
+    item.append(element('span',label || 'Замечание редактора',
+      'studio-kind'+(finding.kind==='conflict' ? ' studio-kind-conflict' : '')));
+    studioQuote(item,finding.quote,finding.citations,finding.citationCount);
+    studioQuote(item,finding.counterquote,finding.counterCitations,finding.counterCitationCount,'С чем сравнили');
     item.append(element('p',finding.issue));
     if (finding.options?.length) {
       const list = element('ol');
@@ -652,7 +739,8 @@ $('studioPreview').onclick = () => studioTask(async id=>{
   const result = await api('books',{action:'editorPreview',...input});
   studioPreviewData = {input,token:result.token};
   $('studioPreviewText').textContent = result.text;
-  $('studioPreviewInfo').textContent = 'Будет отправлено: '+(result.characterCount ?? result.text.length)+' символов.';
+  $('studioPreviewInfo').textContent = (result.contextLabel ? result.contextLabel+' ' : '')+
+    'Будет отправлено: '+(result.characterCount ?? result.text.length)+' символов.';
   $('studioSend').hidden = false;
   $('studioRun').focus();
 });

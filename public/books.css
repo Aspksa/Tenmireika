@@ -111,3 +111,14 @@
   .books-tabs button { flex: 1 1 auto; min-height: 42px; padding-inline: 8px; font-size: 12px }
   #booksEditor textarea[name=text] { min-height: 190px; padding: 11px }
 }
+
+.studio-kind { display: inline-block; margin-bottom: 7px; padding: 2px 6px; border-radius: 4px; background: #193442;
+  color: #b7ddeb; font: 600 12px/1.5 system-ui,sans-serif }
+.studio-kind-conflict, .studio-caution { background: #422e21; color: #ffcdaf }
+.studio-citations { display: flex; flex-wrap: wrap; gap: 5px 12px; margin: 0 0 8px }
+#booksRoom button.studio-citation { display: inline-block; width: auto; height: auto; min-height: 31px; max-width: 100%; padding: 4px 2px;
+  color: #b9dbe9; text-decoration: underline; text-underline-offset: 3px; white-space: normal; text-align: left; font-size: 13px }
+#booksRoom button.studio-citation:focus-visible { outline: 2px solid #a9ddf7; outline-offset: 2px }
+.studio-conclusion { margin: 5px 0; padding: 8px 10px; border-left: 2px solid #5b9c9b; color: #dbf1ed; overflow-wrap: anywhere }
+.studio-conclusion.studio-caution { border-left-color: #b38061; color: #ffcdaf }
+#booksRoom [data-read-anchor]:focus { outline: 2px solid #a9ddf7; outline-offset: 3px }

@@ -106,3 +106,63 @@ class EditorHTTPTests(test_books.BookWorkshop):
         self.request('save',id=self.a,text='Теперь без свечей.',revision=source['revision'])
         self.assertEqual(model.call_count,3)
         self.assertEqual(set(MODES),set(range(1,17)))
+
+    def test_context_end_voice_neighbors_and_blind(self):
+        old = 'Старый принятый эпизод.'
+        # First accepted part is in chapter 1; create chapter 2 separately.
+        first=self.request('save',id=self.a,chapter=2,text='Соседняя часть главы: совет.')
+        self.request('accept',id=self.a,revision=first['draft']['revision'])
+        long = 'Начало не должно войти. ' + 'Описание. '*1770 + '\n\n— Подруга, стой!\nЛиса обернулась.\n\nПоследний абзац главы.'
+        _,ending=self.offer(13,text=long,chapter=2)
+        ctx=json.loads(ending['text'])
+        self.assertIn('Конец',ending['contextLabel'])
+        self.assertIn('Последний абзац главы.',ctx['черновик_фрагмент'])
+        self.assertNotIn('Начало не должно войти.',ctx['черновик_фрагмент'])
+        self.assertEqual(ctx['принятые_фрагменты'],['Соседняя часть главы: совет.'])
+        _,voice=self.offer(7,text=long,chapter=2)
+        lines=json.loads(voice['text'])['реплики_и_ремарки']
+        self.assertTrue(any('— Подруга, стой!' in line and 'Лиса обернулась.' in line for line in lines))
+        self.assertNotIn('Начало не должно войти.',str(lines))
+        _,side=self.offer(2,text='Героиня решила остаться.',chapter=2)
+        self.assertIn('соседних частей',side['contextLabel'])
+        self.assertEqual(len(json.loads(side['text'])['принятые_фрагменты']),2)
+        _,blind=self.offer(14,text=old,chapter=2)
+        self.assertEqual(list(json.loads(blind['text'])),['только_принятый_текст'])
+        self.assertNotIn(old,blind['text'])
+
+    @patch('server.completion')
+    def test_addresses_disambiguate_and_claims_require_evidence(self, model):
+        text = '### Вечер\n\n— Свечи погасли.\n— Тогда подождём.\n\nСвечи погасли. Но фонарь светил.'
+        data,preview=self.offer(15,text=text,chapter=1)
+        model.return_value=json.dumps({'findings':[
+            {'kind':'conflict','quote':'Свечи погасли.','counterquote':'Но фонарь светил.','issue':'Сверь свет между репликами.'},
+            {'kind':'conflict','quote':'Свечи погасли.','counterquote':'Несуществующая фраза','issue':'Не подтверждено.'},
+            {'kind':'suggestion','quote':'','issue':'Сделать речь короче.'},
+            {'kind':'fact','quote':'В зале погасли свечи.','issue':'Наблюдаемое событие.'}]})
+        result=self.request('editorRun',**data,token=preview['token'],cloud=True)['report']
+        linked,weak,opinion,fact=result['findings']
+        self.assertEqual((linked['kind'],linked['citationCount'],linked['counterCitationCount']),('conflict',2,1))
+        self.assertEqual([x['paragraph'] for x in linked['citations']],[2,4])
+        self.assertEqual([x['origin'] for x in linked['citations']],['draft','draft'])
+        self.assertEqual(weak['kind'],'hypothesis')
+        self.assertEqual(weak['counterquote'],'')
+        self.assertEqual(opinion['kind'],'suggestion')
+        self.assertEqual(fact['kind'],'fact')
+        self.assertEqual(fact['citations'][0]['origin'],'accepted')
+        self.assertEqual(fact['citations'][0]['chapter'],1)
+        self.assertIsNotNone(fact['citations'][0]['partId'])
+        self.assertEqual(result['unverifiedCount'],1)
+
+    @patch('server.completion')
+    def test_clean_review_is_valid_but_empty_payload_is_not(self, model):
+        params,preview=self.offer(1,text='Она не отступила.')
+        model.return_value='{"status":"no_findings","summary":"Выбор показан ясно.","findings":[]}'
+        result=self.request('editorRun',**params,cloud=True,token=preview['token'])['report']
+        self.assertEqual(result['status'],'no_findings')
+        self.assertEqual(result['findings'],[])
+        # The clean outcome is saved in history rather than treated as provider failure.
+        self.assertEqual(self.request('editor',id=self.a)['history'][0]['status'],'no_findings')
+        model.return_value='{}'
+        self.request('editorRun',**params,cloud=True,token=preview['token'],status=502)
+        self.assertEqual(len(self.request('editor',id=self.a)['history']),1)
+        self.assertEqual(model.call_count,2)

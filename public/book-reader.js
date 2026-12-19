@@ -169,5 +169,28 @@
     if (title) draftPage.append(make('h3',title));
     prose(draftPage,text,'draft');
   }
-  window.tenBookReader={render,draft,restore};
+  function goToPart(partId,targetChapter,paragraph) {
+    const requested=String(targetChapter);
+    if (!chapterPage || !chapters.get(requested)?.some(part=>part.id===partId) ||
+        !Number.isInteger(paragraph) || paragraph<1) return false;
+    if (chapter!==requested) {
+      savePosition();
+      chapter=requested;
+      selector.value=chapter;
+      remember({chapter});
+      fillChapter();
+    }
+    const anchor='part'+partId+':'+(paragraph-1);
+    const target=[...chapterPage.querySelectorAll('[data-read-anchor]')].find(
+      item=>item.dataset.readAnchor===anchor);
+    if (!target) return false;
+    tab='booksTabCanon';
+    lastContext=context();
+    target.tabIndex=-1;
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'center'});
+    savePosition();
+    return true;
+  }
+  window.tenBookReader={render,draft,restore,goToPart};
 })();
