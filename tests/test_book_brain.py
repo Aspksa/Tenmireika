@@ -60,6 +60,8 @@ class BookBrain(TestCase):
         self.assertEqual(sent[-1]['content'],new['body'])
         self.assertEqual(sent[0]['content'],new['instruction'])
         self.assertEqual(result['draft']['context']['references'],[])
+        self.assertEqual({row['key'] for row in result['draft']['context']['selection'] if not row['selected']},set(excluded))
+        self.assertNotIn('selection',json.loads(new['body']))
         self.assertEqual(result['draft']['generation_id'],result['draft']['revision'])
 
     @patch('server.completion')

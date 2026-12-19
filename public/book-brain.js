@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const ns = 'http://www.w3.org/2000/svg';
+  let characterRequest = null, characterNotice = '';
   const modes = new Map([['graph','Связи'],['memory','Память'],['growth','Развитие']]);
   const kindLabels = {
     person:'Герой', character:'Герой', place:'Место', location:'Место', object:'Предмет',
@@ -76,6 +77,7 @@
   }
   function setMode(next) {
     mode = next;
+    characterRequest=null; characterNotice='';
     error = '';
     render();
   }
@@ -109,6 +111,44 @@
       graph={data:data.graph || data,scope,input:JSON.stringify(input)};
       picked=null;
     });
+  }
+  const normalizeCharacter = value => String(value ?? '').normalize('NFC')
+    .toLocaleLowerCase('ru').replace(/ё/g,'е').trim().replace(/\s+/gu,' ');
+  function resolveCharacter() {
+    if (!characterRequest || pending || view.busy || !view.api) return;
+    if (error) {
+      characterRequest=null;
+      return;
+    }
+    const input=JSON.stringify(form());
+    if (!graph || (graph.scope==='scene' && graph.input!==input)) {
+      loadGraph();
+      return;
+    }
+    const evidence = new Set(arr(graph.data.edges)
+      .filter(edge=>edge.confirmed===true && Number.isSafeInteger(edge.partId) && edge.partId>0 &&
+        Number.isSafeInteger(edge.chapter) && edge.chapter>0 && typeof edge.quote==='string' && edge.quote.trim())
+      .flatMap(edge=>[edge.from,edge.to]));
+    const hits = new Set(arr(graph.data.nodes)
+      .filter(node=>node.kind==='character' && evidence.has(node.id) &&
+        normalizeCharacter(node.label)===characterRequest.key)
+      .map(node=>node.id));
+    if (hits.size===1) {
+      picked=hits.values().next().value;
+      roving=picked;
+      characterRequest=null;
+      return;
+    }
+    if (!hits.size && graph.scope!=='book' && !characterRequest.triedFull) {
+      characterRequest.triedFull=true;
+      full=true; graph=null; picked=null;
+      loadGraph();
+      return;
+    }
+    picked=null; roving=null;
+    characterNotice=hits.size>1 ? 'Нашлось несколько героев с таким именем. Показаны связи романа без выбора героя.' :
+      'Не нашла подтверждённых связей для этого героя. Можно добавить факт в канон.';
+    characterRequest=null;
   }
   function loadMemory() {
     const input=form();
@@ -148,7 +188,7 @@
   function mapGraph(data) {
     const all=arr(data.nodes), ids=new Set();
     const unique=all.filter(node=>node.id!=null && !ids.has(node.id) && ids.add(node.id));
-    const active=picked ?? unique[0]?.id;
+    const active=picked ?? (characterNotice ? null : unique[0]?.id);
     const related=arr(data.edges);
     const near=new Set(related.filter(e=>e.from===active || e.to===active).flatMap(e=>[e.from,e.to]));
     const cap=full ? 12 : 8;
@@ -157,12 +197,16 @@
     if (unique.length>cap) {
       const field=el('label','Узел карты ','brain-pick');
       const select=el('select');
+      const placeholder=el('option','Выберите узел');
+      placeholder.value=''; placeholder.disabled=true; select.append(placeholder);
       for (const [i,node] of unique.entries()) {
         const option=el('option',node.label);
         option.value=String(i); select.append(option);
       }
-      select.value=String(unique.findIndex(node=>node.id===active));
+      const index=unique.findIndex(node=>node.id===active);
+      select.value=index>=0 ? String(index) : '';
       select.onchange=()=>{
+        characterRequest=null; characterNotice='';
         picked=unique[Number(select.value)]?.id;
         render(false);
         content.querySelector('.brain-pick select')?.focus();
@@ -198,6 +242,7 @@
         svg('text',{'text-anchor':'middle',y:'13',class:'brain-node-kind'},shortened(kindLabels[n.kind] || 'Связь',22))
       );
       const select = ()=>{
+        characterRequest=null; characterNotice='';
         picked=n.id;
         roving=n.id;
         render(false);
@@ -215,21 +260,23 @@
       content.append(el('p','Связей пока нет. Пример факта: «Родство · Королева-мать · Дочь: мать».','brain-hint'));
     } else {
       content.append(map);
-    if (all.length>nodes.length || data.truncated) {
-      content.append(el('p','Показана часть карты, чтобы подписи оставались читаемыми.','brain-hint'));
-    }
-    const node=nodes.find(n=>n.id===active);
-    const relations=arr(data.edges).filter(e=>e.from===active || e.to===active);
-    content.append(el('h4',node.label));
-    refList(content,relations.slice(0,12),'Для этого узла пока нет источников связей.');
-    const needle=node.label.toLocaleLowerCase('ru');
-    const history=arr(data.history).filter(version=>String(version.key || '').toLocaleLowerCase('ru').includes(needle));
-    if (history.length) {
-      const details=expandable('node-history:'+active);
-      details.append(el('summary','История фактов этого узла'));
-      refList(details,history.slice(0,12),'');
-      content.append(details);
-    }
+      if (all.length>nodes.length || data.truncated) {
+        content.append(el('p','Показана часть карты, чтобы подписи оставались читаемыми.','brain-hint'));
+      }
+      const node=nodes.find(n=>n.id===active);
+      if (node) {
+        const relations=related.filter(e=>e.from===active || e.to===active);
+        content.append(el('h4',node.label));
+        refList(content,relations.slice(0,12),'Для этого узла пока нет источников связей.');
+        const needle=node.label.toLocaleLowerCase('ru');
+        const history=arr(data.history).filter(version=>String(version.key || '').toLocaleLowerCase('ru').includes(needle));
+        if (history.length) {
+          const details=expandable('node-history:'+active);
+          details.append(el('summary','История фактов этого узла'));
+          refList(details,history.slice(0,12),'');
+          content.append(details);
+        }
+      }
     }
     const hypotheses=arr(data.hypotheses);
     if (hypotheses.length) {
@@ -242,6 +289,7 @@
   function renderGraph(autoload) {
     const controls=el('div','','brain-controls');
     const scoped=button(full ? 'Только текущая сцена' : 'Весь роман',()=>{
+      characterRequest=null; characterNotice='';
       full=!full; graph=null; picked=null; error=''; render();
     },pending || !!view.busy);
     scoped.setAttribute('aria-pressed',String(full));
@@ -252,7 +300,7 @@
     content.append(controls);
     if (stale) content.append(el('p','Указание изменилось; показана предыдущая карта.','brain-hint'));
     if (graph) mapGraph(graph.data);
-    else if (autoload && !pending && !error) loadGraph();
+    else if (autoload && !pending && !error && !characterRequest) loadGraph();
   }
   function renderMemory() {
     const data=memory?.data || view.context;
@@ -331,12 +379,13 @@
   }
   function render(autoload = true) {
     if (!view?.id || !anchor?.open) return;
+    if (mode==='graph' && autoload) resolveCharacter();
     for (const [key,btn] of tabs) {
       const selected=key===mode;
       btn.setAttribute('aria-selected',String(selected)); btn.tabIndex=selected ? 0 : -1;
     }
     content.setAttribute('aria-labelledby',tabs.get(mode).id);
-    status.textContent=error || (pending ? 'Загрузка локальных данных…' : '');
+    status.textContent=error || (pending || characterRequest ? 'Загрузка локальных данных…' : characterNotice);
     status.hidden=!status.textContent;
     content.replaceChildren();
     if (mode==='graph') renderGraph(autoload);
@@ -349,6 +398,7 @@
       const moved=next?.id!==view?.id;
       const revisionChanged=next?.revision!==view?.revision || next?.version!==view?.version;
       if (moved) {
+        characterRequest=null; characterNotice='';
         serial++; pending=false; full=false; mode='graph'; picked=null; graph=null; memory=null; growthState=null; error=''; expanded.clear();
         anchor.open=false;
         content.replaceChildren();
@@ -361,6 +411,15 @@
       anchor.hidden=!view?.id;
       render();
     },
-    open() { if (anchor && !anchor.hidden) { anchor.open=true; render(); anchor.querySelector('summary')?.focus(); } }
+    open() { if (anchor && !anchor.hidden) { anchor.open=true; render(); anchor.querySelector('summary')?.focus(); } },
+    openCharacter(label) {
+      const key=normalizeCharacter(label);
+      if (!key || !anchor || anchor.hidden || !view?.id) return false;
+      characterRequest={key,triedFull:false};
+      characterNotice=''; error=''; mode='graph'; anchor.open=true;
+      anchor.querySelector('summary')?.focus();
+      render();
+      return true;
+    }
   };
 })();

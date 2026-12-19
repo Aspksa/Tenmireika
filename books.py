@@ -7,6 +7,7 @@ from uuid import uuid4
 import book_graph
 import book_growth
 import book_rag
+import book_trace_evidence
 import scene_craft
 import scene_impact
 import scene_memory
@@ -93,7 +94,10 @@ def state(db, ident):
     canon = {label:dict(value=value,part_id=source) for label,value,source in db.execute(
         'SELECT label,value,part_id FROM novel_canon WHERE novel=? ORDER BY slot',(ident,))}
     draft = db.execute('SELECT payload FROM novel_drafts WHERE novel=?',(ident,)).fetchone()
-    return dict(book=book,parts=parts,canon=canon,draft=json.loads(draft[0]) if draft else None)
+    value = json.loads(draft[0]) if draft else None
+    if value is not None:
+        value['conflict_rows']=book_trace_evidence.canon_conflicts(canon,value.get('facts',{}),slot)
+    return dict(book=book,parts=parts,canon=canon,draft=value)
 
 
 def conflicts(canon,facts):
@@ -255,7 +259,7 @@ def prepare_scene(current, draft, keep=(), omit=(), habits=()):
 
 
 def generate(current, draft, completion, keep=(), prepared=None):
-    messages,_,memory,merge_continuation,context = prepared or prepare_scene(current,draft,keep)
+    messages,choices,memory,merge_continuation,context = prepared or prepare_scene(current,draft,keep)
     raw = completion(messages)
     try:
         cleaned = re.sub(r'^\s*```(?:json)?\s*|\s*```\s*$', '', raw, flags=re.I)
@@ -291,6 +295,8 @@ def generate(current, draft, completion, keep=(), prepared=None):
         combined.update({slot(k):(k,v) for k,v in facts.items()})
         facts = fact_map(dict(combined.values()))
         title = draft['title'] or title
+    # Keep local audit labels; never add them to messages sent to the model.
+    memory['selection']=[{key:choice[key] for key in ('key','label','selected')} for choice in choices]
     return dict(draft,text=text,title=title or draft['title'],facts=facts,warnings=warnings,
                 pov=draft['pov'] or proposed_pov,plot_suggestions=suggestions,
                 context=memory,aftermath=aftermath)
@@ -381,6 +387,7 @@ def handle(db, data, completion=None):
         note = field(data,'note',4000,required=True)
         existing = current['draft']
         draft = dict(existing) if existing else draft_fields({},current)
+        draft.pop('conflict_rows',None)
         joined = '\n\n'.join(filter(None,(draft['prompt'],note)))
         if len(joined)>4000:
             raise BookError(400,'В задумке уже много текста. Откройте черновик и освободите место перед добавлением.')

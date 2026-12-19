@@ -18,7 +18,7 @@ def check(page, url, new_scene, release):
         return response.json()
 
     ident = post('create',title='Две короны')['book']['id']
-    draft = post('save',id=ident,chapter=1,title='Тайна в зале',text='Королева-мать ждала дочь у трона.',
+    draft = post('save',id=ident,chapter=1,title='Тайна в зале',text='Сторож открыл окно.\n\nКоролева-мать ждала дочь у трона.',
                  facts={'Персонаж · Королева-мать':'25 хвостов',
                         'Персонаж · Дочь':'20 хвостов',
                         'Родство · Королева-мать · Дочь':'мать'})['draft']
@@ -52,19 +52,23 @@ def check(page, url, new_scene, release):
     details=page.locator('#bookRingsDetails')
     node=lambda name:page.locator(f'#bookRingsSky button[data-node="{name}"]')
     expect(stage).to_have_text('Черновик')
-    assert page.locator('#bookRingsSky button').count()==10
+    assert page.locator('#bookRingsSky button[data-node]').count()==10
     node('draft').click()
     expect(details).to_contain_text('Последняя заметка из чата')
     expect(details).to_contain_text('Королева-мать зовёт дочь к трону.')
     node('heroes').click()
     expect(details).to_contain_text('25 хвостов')
     expect(details).to_contain_text('20 хвостов')
+    details.locator('li').filter(has_text='25 хвостов').get_by_role('button',name='К связям героя').click()
+    expect(brain.locator('.brain-map [aria-pressed=true]')).to_have_attribute('aria-label','Королева-мать')
+    brain.locator('summary').first.click()
     assert not new_scene.is_set()
     node('canon').click()
-    expect(details).to_contain_text('Предпросмотр местной памяти')
+    expect(details).to_contain_text('Локальная подборка')
     node('past').click()
     expect(details).to_contain_text('Тайна в зале')
     details.get_by_role('button',name='Открыть источник').first.click()
+    expect(page.locator('#booksParts [data-read-anchor]:focus')).to_contain_text('Королева-мать ждала дочь')
     expect(page.locator('#booksRecords')).to_be_visible()
     expect(page.locator('#booksParts')).to_contain_text('Королева-мать ждала дочь')
     node('book').click()
@@ -80,22 +84,34 @@ def check(page, url, new_scene, release):
     page.click('#bookSceneChoices > summary')
     cutoff=page.locator('#bookSceneSourceList li').filter(has_text='Конец последней принятой части')
     cutoff.get_by_role('checkbox').uncheck()
+    omission=page.locator('#bookSceneSourceList li').filter(has_text='Персонаж · Дочь')
+    omission.get_by_role('checkbox').uncheck()
     expect(page.locator('#bookScenePayload')).to_contain_text('"last_accepted": ""')
     page.click('#bookSceneSend')
     try:
-        expect(stage).to_have_text('Пишет сцену…')
+        expect(stage).to_have_text('Ждёт ответа Cloud.ru…')
         assert new_scene.wait(4)
         expect(page.locator('#bookRingsRay')).to_be_visible(timeout=500)
     finally:
         release.set()
     expect(stage).to_have_text('Проверь предупреждения')
+    stage.click()
+    expect(details).to_contain_text('Подбираю материалы на ПК')
+    expect(details).to_contain_text('Запрос передан серверу')
+    expect(details).to_contain_text('Канон не изменён')
+    node('canon').click()
+    expect(details).to_contain_text('Включено в последний запрос')
+    details.get_by_text('Исключено автором',exact=False).click()
+    expect(details).to_contain_text('Персонаж · Дочь')
     brain.locator('summary').first.click()
     brain.get_by_role('tab',name='Развитие').click()
     brain.get_by_role('button',name='Не подошло').click()
     expect(brain).to_contain_text('Отзыв к этому черновику: Не подошло')
     brain.locator('summary').first.click()
     node('check').click()
-    expect(details).to_contain_text('в каноне «25 хвостов», в черновике «24 хвоста»')
+    expect(details).to_contain_text('В каноне: 25 хвостов')
+    expect(details).to_contain_text('В черновике: 24 хвоста')
+    expect(details).to_contain_text('Источник канона: глава 1 · Тайна в зале')
     node('reader').click()
     details.get_by_role('button',name='Читать черновик').click()
     expect(page.locator('#booksDraftPage')).to_contain_text('Дочь вошла')
@@ -107,6 +123,35 @@ def check(page, url, new_scene, release):
     page.click('#studioRun')
     expect(page.locator('#studioReport')).to_contain_text('Выбор показан ясно.')
     expect(details).to_contain_text('Последний открытый разбор')
+    page.click('#booksTabWrite')
+
+    def temporary_failure(route):
+        if route.request.post_data_json.get('action')=='generate':
+            route.fulfill(status=502,json={'error':'Тест: сервис не ответил.'})
+        else:
+            route.continue_()
+    page.route('**/api/books',temporary_failure)
+    page.click('#booksEditText')
+    page.click('#booksGenerate')
+    page.click('#bookSceneSend')
+    expect(stage).to_have_text('Действие не завершено')
+    expect(page.locator('#bookRingsRay')).to_be_hidden()
+    assert node('reader').get_attribute('aria-current') is None
+    node('engine').click()
+    expect(details).to_contain_text('Тест: сервис не ответил')
+    node('reader').click()
+    details.get_by_role('button',name='Читать черновик').click()
+    expect(page.locator('#booksDraftPage')).to_contain_text('Дочь вошла')
+    page.unroute('**/api/books',temporary_failure)
+
+    page.check('#booksConfirm')
+    page.click('#booksAccept')
+    expect(stage).to_have_text('Часть принята')
+    stage.click()
+    expect(details).to_contain_text('Часть принята · новых или изменённых фактов')
+    page.fill('#booksEditor textarea[name=prompt]','Другая сцена.')
+    expect(stage).to_have_text('Черновик')
+    expect(details).not_to_contain_text('Часть принята · новых или изменённых фактов')
     page.get_by_role('button',name='Чужой роман',exact=True).click()
     expect(page.locator('#bookRingsTitle')).to_have_text('Чужой роман')
     expect(details).to_be_hidden()
@@ -121,7 +166,7 @@ def check(page, url, new_scene, release):
         page.set_viewport_size(dict(width=width,height=870))
         assert brain.evaluate('el=>el.scrollWidth <= el.clientWidth+1'),width
         assert page.locator('#bookRingsSky').evaluate('''el=>{
-          const hits=[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+          const hits=[...el.querySelectorAll('button[data-node]')].map(b=>b.getBoundingClientRect());
           const box=el.getBoundingClientRect();
           return hits.every((r,i)=>r.width>0 && r.left>=box.left-1 && r.right<=box.right+1 &&
             hits.every((q,j)=>i===j || r.right<=q.left || r.left>=q.right || r.bottom<=q.top || r.top>=q.bottom));
@@ -147,4 +192,4 @@ if __name__ == '__main__':
         finally:
             release.set()
             browser.close()
-    print('Кольца романа: локальные данные, источники, генерация, проверка, читалка, редакторская и 3 ширины прошли.')
+    print('Кольца романа: точный источник, карта героя, отправленный контекст, ошибка, принятие и 3 ширины прошли.')

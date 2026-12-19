@@ -8,7 +8,26 @@ let manualOpen = false;
 let booksSaveTimer = 0, booksSaving = null, booksSaveError = '', booksLeaving = false;
 const reader = () => window.tenBookReader;
 const sceneState = {memory:0, impact:0, question:'', context:null, generated:false};
-let ringSignal = null, ringReport = '', ringReviewing = false;
+const ringTraces = new Map();
+let ringEventCounter = 0, ringReport = '', ringReviewing = false;
+function ringEvent(id,kind,message,extra={}) {
+  if (!id) return;
+  let previous=ringTraces.get(id);
+  if (kind==='reset') {
+    ringTraces.delete(id);
+  } else {
+    if (kind==='capture' || (kind==='preview' && !['capture','preview','previewReady'].includes(previous?.kind)) ||
+        (kind==='generating' && !['capture','preview','previewReady'].includes(previous?.kind)))
+      previous=null;
+    const steps=previous?.steps ? [...previous.steps] : [];
+    if (extra.replaceStep && previous?.kind===kind) steps.pop();
+    if (message && steps.at(-1)!==message) steps.push(message);
+    ringTraces.delete(id);
+    ringTraces.set(id,{id,kind,message,serial:++ringEventCounter,steps:steps.slice(-7),...extra});
+    if (ringTraces.size>24) ringTraces.delete(ringTraces.keys().next().value);
+  }
+  if (booksCurrent?.book.id===id) booksRenderRings();
+}
 const sceneLabels = {
   continue:'Продолжить сцену', rewrite:'Переписать фрагмент', insert:'Вставить эпизод',
   write:'Написать новую сцену', impact:'Оценить последствия правки'
@@ -62,17 +81,9 @@ function sceneSource(parent, ref, type) {
   const part = booksCurrent?.parts.find(item=>item.id===ref.partId &&
     (ref.chapter==null || item.chapter===ref.chapter));
   if (!part || !reader()?.goToPart) return;
-  const exact = Number.isSafeInteger(ref.paragraph) && ref.paragraph>0;
-  const button = element('button',exact ? 'Открыть абзац '+ref.paragraph : 'Открыть источник сцены','books-action books-quiet');
+  const button = element('button','Открыть источник сцены','books-action books-quiet');
   button.type = 'button';
-  button.onclick = () => {
-    if (booksBusy || booksCurrent?.book.id!==startingBook) return;
-    booksSwitchTab('booksTabCanon');
-    if (!reader()?.goToPart(part.id,part.chapter,exact ? ref.paragraph : 1)) {
-      if (type==='memory') booksSwitchTab('booksTabWrite');
-      sceneStatus(type,exact ? 'Указанный абзац не найден.' : 'Не удалось открыть источник сцены.');
-    }
-  };
+  button.onclick = () => booksOpenSource(startingBook,ref);
   parent.append(button);
 }
 function sceneReferences(parent, refs, type) {
@@ -189,6 +200,8 @@ function lastBookTab(id) {
   return 'booksTabWrite';
 }
 function booksSwitchTab(tab, focus = false, remember = true) {
+  const prior=booksTabs.find(([button])=>$(button).getAttribute('aria-selected')==='true');
+  if (prior?.[0]!==tab) reader()?.beforeNavigate?.();
   for (const [button, panel] of booksTabs) {
     const active = button===tab;
     $(button).setAttribute('aria-selected',String(active));
@@ -246,8 +259,13 @@ function booksOpenSource(id,ref) {
   if (booksBusy || id!==booksCurrent?.book.id) return;
   const source=booksCurrent.parts.find(part=>part.id===ref.partId && (ref.chapter==null || ref.chapter===part.chapter));
   if (!source) return;
-  booksSwitchTab('booksTabCanon');
-  reader()?.goToPart(source.id,source.chapter,ref.paragraph || 1);
+  booksSwitchTab('booksTabCanon',false,false);
+  const opened=reader()?.goToSource?.(source.id,source.chapter,ref) ||
+    {opened:reader()?.goToPart(source.id,source.chapter,1),exact:false};
+  if (!opened.opened) notice('Не удалось открыть часть-источник.');
+  else if (!opened.exact && ref.quote && ['memory','text','manuscript'].includes(ref.kind || ref.sourceType || 'memory'))
+    notice('Единственный точный абзац не найден. Открыта часть-источник.');
+  return opened;
 }
 function clearScenePlan() {
   scenePlan=null;
@@ -267,8 +285,11 @@ async function refreshScenePlan(plan,initial=false) {
   let response;
   try { response=await api('books',{action:'scenePreview',...scenePlanInput(plan)}); }
   catch (error) {
-    if (scenePlan===plan && request===plan.request)
-      $('bookSceneConsentStatus').textContent=error.message || 'Не удалось подготовить предпросмотр.';
+    if (scenePlan===plan && request===plan.request) {
+      const problem=error.message || 'Не удалось подготовить предпросмотр.';
+      $('bookSceneConsentStatus').textContent=problem;
+      ringEvent(plan.input.id,'previewError',problem);
+    }
     return;
   }
   if (scenePlan!==plan || request!==plan.request) return;
@@ -301,6 +322,8 @@ async function refreshScenePlan(plan,initial=false) {
     (response.activeLessons ? ' Принятые стилистические уроки включены.' : '');
   $('bookSceneConsentStatus').textContent=notice+'Запрос может быть платным.'+extra;
   $('bookSceneSend').disabled=booksBusy;
+  const count=response.choices.filter(row=>row.selected).length;
+  ringEvent(plan.input.id,'previewReady','Подборка готова · материалов: '+count+'.',{replaceStep:true});
 }
 function booksRenderRings() {
   const ring = window.tenBookRings;
@@ -308,14 +331,27 @@ function booksRenderRings() {
   const {book,draft,parts}=booksCurrent;
   const {prompt,pov,text}=booksFormValue();
   const warnings=draft?.warnings || [];
-  const signal=ringSignal?.id===book.id ? ringSignal : null;
-  const phase=ringReviewing ? 'studio' : novelGenerationId===book.id ? 'engine' :
-    signal?.kind==='error' ? 'error' : warnings.length ? 'check' :
-    text.trim() ? 'reader' : prompt.trim() ? 'draft' : parts.length ? 'book' : 'idle';
+  const signal=ringTraces.get(book.id);
+  const event=signal?.kind;
+  const phase=ringReviewing ? 'studio' : event==='generating' ? 'engine' :
+    event==='preview' || event==='previewReady' || event==='previewError' ? 'draft' :
+    event==='error' ? signal.at || 'engine' : event==='accepted' ? 'book' : warnings.length ? 'check' :
+    text.trim() ? 'reader' : prompt.trim() ? 'draft' : 'idle';
+  const stageLabel=({
+    preview:'Подбирает память…',previewReady:'Контекст готов',previewError:'Подбор остановлен',
+    generating:'Ждёт ответа Cloud.ru…',error:'Действие не завершено',accepted:'Часть принята'
+  })[event] || (phase==='idle' && parts.length ? 'Роман открыт' : '');
+  const sent=draft?.context?.selection || [];
+  const structured=draft?.conflict_rows || [];
+  const draftWarnings=draft?.review_notes || (structured.length ? [] : warnings);
+  const sourcePart=partId=>parts.find(p=>p.id===partId);
+  const comparisons=structured.map(row=>({...row,chapter:sourcePart(row.before.partId)?.chapter,
+    title:sourcePart(row.before.partId)?.title || '',draftTitle:draft?.title || 'Текущий черновик'}));
   const chapters=new Map();
   for (const part of parts) chapters.set(part.chapter,(chapters.get(part.chapter)||0)+1);
   ring.render({
-    id:book.id,title:book.title,premise:book.premise,chapters,phase,signal,busy:booksBusy,dirty:booksDirty(),
+    id:book.id,title:book.title,premise:book.premise,chapters,phase,signal,stageLabel,busy:booksBusy,dirty:booksDirty(),
+    failed:event==='error' || event==='previewError',sent,sentMemory:draft?.context,comparisons,draftWarnings,
     prompt,pov,hasParts:!!parts.length,hasProse:!!text.trim(),warnings,report:ringReport,
     capture:draft?.captured_note && prompt.includes(draft.captured_note) ? draft.captured_note : '',
     generated:sceneState.generated,memory:sceneState.context,memoryStatus:$('booksSceneStatus').textContent,
@@ -323,6 +359,7 @@ function booksRenderRings() {
     hasSource:id=>parts.some(part=>part.id===id),
     preview:()=>$('booksScenePreview').onclick(),
     source:booksOpenSource,
+    character:label=>window.tenBookBrain?.openCharacter?.(label),
     go:booksGoFromRing
   });
 }
@@ -337,7 +374,7 @@ function booksGoFromRing(node,chapter) {
   } else if (node==='book') {
     booksSwitchTab('booksTabCanon');
     const part=booksCurrent.parts.find(p=>p.chapter===chapter);
-    if (part) reader()?.goToPart(part.id,part.chapter,1);
+    if (part && !reader()?.readChapter?.(chapter)) reader()?.goToPart(part.id,part.chapter,1);
   } else if (node==='reader') {
     booksSwitchTab('booksTabWrite');
     manualOpen=false;
@@ -346,7 +383,7 @@ function booksGoFromRing(node,chapter) {
     booksSyncActions();
     const page=$('booksDraftPage');
     page.tabIndex=-1;
-    page.scrollIntoView({block:'start'});
+    if (!reader()?.readDraft?.()) page.scrollIntoView({block:'start'});
     page.focus({preventScroll:true});
   } else if (node==='check' && !$('booksConflicts').hidden) {
     booksSwitchTab('booksTabWrite');
@@ -362,10 +399,7 @@ function booksGoFromRing(node,chapter) {
 }
 function novelRoute(kind,result,message,extra={}) {
   if (!result?.book?.id) return;
-  if (kind!=='select' && booksCurrent?.book.id===result.book.id) {
-    ringSignal={id:result.book.id,kind};
-    booksRenderRings();
-  }
+  if (kind!=='select') ringEvent(result.book.id,kind,message,extra);
   document.dispatchEvent(new CustomEvent('novel-route',{detail:{
     kind,id:result.book.id,title:result.book.title,message,...extra
   }}));
@@ -576,13 +610,13 @@ function booksShow(result) {
   clearScenePlan();
   const {book,parts,draft,canon} = result;
   const wasSameBook = booksCurrent?.book.id === book.id;
+  reader()?.beforeNavigate?.();
   booksCurrent = result;
   sceneLoadParts(parts,wasSameBook);
   sceneClear('memory');
   if (!wasSameBook) {
     studioReset();
     ringReport = '';
-    ringSignal = null;
     booksSwitchTab('booksTabWrite',false,false);
     $('booksPremiseDetails').open = false;
     $('booksOptions').open = false;
@@ -694,9 +728,10 @@ async function openBooksRoom(preferredId=null,node=null) {
   if (node && booksCurrent?.book.id===preferredId) focusNovelNode(node);
 }
 $('openBooks').onclick = openBooksRoom;
-$('booksClose').onclick = async () => { if (await booksCanLeave()) booksRoom.close(); };
+$('booksClose').onclick = async () => { if (await booksCanLeave()) { reader()?.beforeNavigate?.(); booksRoom.close(); } };
 if ($('booksShowMap')) $('booksShowMap').onclick = async () => {
   if (novelGenerationId || await booksCanLeave()) {
+    reader()?.beforeNavigate?.();
     booksRoom.close();
     if (mobile.matches) delete main.dataset.panel;
   }
@@ -728,10 +763,11 @@ $('booksEditText').onclick = () => {
 };
 booksEditor.oninput = event => {
   if (event?.target?.closest?.('#bookSceneConsent')) return;
+  if (event && !['chapter','title','prompt','text','facts','tone','pov'].includes(event.target?.name)) return;
   clearScenePlan();
+  ringEvent(booksCurrent?.book.id,'reset');
   if (!event || ['chapter','text','prompt','pov'].includes(event.target?.name)) sceneClear('memory');
   studioClearPreview();
-  if (ringSignal?.kind==='error') ringSignal=null;
   booksSaveError = '';
   booksSyncActions();
   queueBookAutosave();
@@ -752,13 +788,18 @@ $('booksGenerate').onclick = () => {
     $('bookSceneExact').open=false;
     $('bookSceneConsent').hidden=false;
     booksReport('');
+    ringEvent(input.id,'preview','Подбираю материалы на ПК.');
     await refreshScenePlan(plan,true);
     // Initial controls were painted while booksTask owns the form.
     $('bookSceneConsentTitle').tabIndex=-1;
     $('bookSceneConsentTitle').focus({preventScroll:true});
   });
 };
-$('bookSceneCancel').onclick = () => { clearScenePlan(); $('booksGenerate').focus(); };
+$('bookSceneCancel').onclick = () => {
+  clearScenePlan();
+  ringEvent(booksCurrent?.book.id,'cancel','Отправка отменена. Запроса в Cloud.ru не было.');
+  $('booksGenerate').focus();
+};
 $('bookSceneSend').onclick = () => {
   const plan=scenePlan;
   if (booksBusy || !plan?.token || !booksValidate()) return;
@@ -774,7 +815,7 @@ $('bookSceneSend').onclick = () => {
     novelGenerationId = starting.book.id;
     booksSyncActions();
     booksReport('Cloud.ru готовит черновик…');
-    novelRoute('generating',starting,'Запрос отправляется в литературный движок.');
+    novelRoute('generating',starting,'Запрос передан серверу. Ждём черновик.');
     try {
       const result = await api('books',{action:'generate',...payload,cloud:true});
       booksShow(result);
@@ -811,7 +852,7 @@ $('booksAccept').onclick = () => {
         : await api('books',{action:'accept',id:starting.book.id,revision:starting.draft.revision,confirm_conflicts:confirmed});
       booksShow(result);
       if (result.needs_confirmation) {
-        novelRoute('conflict',result,'Перед принятием проверьте изменения. Канон не изменён.');
+        novelRoute('conflict',result,'Перед принятием проверьте изменения. Канон не изменён.',{from:'reader'});
         booksReport('Черновик сохранён. Проверьте предупреждения перед принятием.');
         $('booksConflicts').scrollIntoView({block:'nearest'});
         requestAnimationFrame(()=>$('booksConfirm').focus({preventScroll:true}));
@@ -819,11 +860,11 @@ $('booksAccept').onclick = () => {
       }
       const old = new Map(Object.entries(before).map(([k,v])=>[k.toLocaleLowerCase('ru').replaceAll('ё','е'),v.value]));
       const count = Object.entries(result.canon).filter(([k,v])=>old.get(k.toLocaleLowerCase('ru').replaceAll('ё','е'))!==v.value).length;
-      novelRoute('accepted',result,'Часть принята · новых или изменённых фактов: '+count+'.',{factCount:count});
+      novelRoute('accepted',result,'Часть принята · новых или изменённых фактов: '+count+'.',{factCount:count,from:confirmed ? 'check' : 'reader'});
       booksReport('Часть принята. Канон романа обновлён.');
       booksFields.namedItem('prompt').focus();
     } catch (error) {
-      novelRoute('error',starting,'Часть не принята. '+error.message);
+      novelRoute('error',starting,'Часть не принята. '+error.message,{at:'check'});
       throw error;
     }
   });
