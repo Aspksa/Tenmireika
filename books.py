@@ -24,7 +24,7 @@ def initialize(db):
     db.executescript("""
         CREATE TABLE IF NOT EXISTS novels (
             id TEXT PRIMARY KEY, title TEXT NOT NULL, premise TEXT NOT NULL,
-            version INTEGER NOT NULL DEFAULT 0, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            version INTEGER NOT NULL DEFAULT 0, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT
         );
         CREATE TABLE IF NOT EXISTS novel_parts (
             id INTEGER PRIMARY KEY, novel TEXT NOT NULL, chapter INTEGER NOT NULL,
@@ -41,6 +41,9 @@ def initialize(db):
             aftermath TEXT NOT NULL DEFAULT ''
         );
     """)
+    if 'deleted_at' not in {row[1] for row in db.execute('PRAGMA table_info(novels)')}:
+        db.execute('ALTER TABLE novels ADD COLUMN deleted_at TEXT')
+    db.execute('CREATE INDEX IF NOT EXISTS novels_trash ON novels(deleted_at)')
     columns = {row[1] for row in db.execute('PRAGMA table_info(novel_scene_style)')}
     if 'aftermath' not in columns:
         db.execute("ALTER TABLE novel_scene_style ADD COLUMN aftermath TEXT NOT NULL DEFAULT ''")
@@ -83,7 +86,7 @@ def fact_map(value):
 
 
 def state(db, ident):
-    row = db.execute('SELECT id,title,premise,updated_at,version FROM novels WHERE id=?',(ident,)).fetchone()
+    row = db.execute('SELECT id,title,premise,updated_at,version FROM novels WHERE id=? AND deleted_at IS NULL',(ident,)).fetchone()
     if row is None:
         raise BookError(404,'Роман не найден.')
     book = dict(zip(('id','title','premise','updated_at','version'),row))
@@ -324,13 +327,56 @@ def ensure_revision(current, revision):
         raise BookError(409,'Черновик уже изменился. Откройте свежую версию романа.')
 
 
+
+def shelf(db):
+    return [dict(zip(('id','title','premise','updated_at'),row)) for row in db.execute(
+        'SELECT id,title,premise,updated_at FROM novels WHERE deleted_at IS NULL '
+        'ORDER BY updated_at DESC,rowid DESC')]
+
+
+def trash_shelf(db):
+    return [dict(zip(('id','title','deleted_at','version'),row)) for row in db.execute(
+        'SELECT id,title,deleted_at,version FROM novels WHERE deleted_at IS NOT NULL '
+        'ORDER BY deleted_at DESC,rowid DESC')]
+
+
+def change_shelf(db, data, action):
+    ident=field(data,'id',32,required=True)
+    expected=data.get('book_version')
+    if type(expected) is not int or expected<0:
+        raise BookError(400,'Обновите полку перед изменением романа.')
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        row=db.execute('SELECT version,deleted_at FROM novels WHERE id=?',(ident,)).fetchone()
+        if row is None:
+            raise BookError(404,'Роман не найден.')
+        version,deleted=row
+        restoring=action=='restore'
+        if version!=expected or restoring!=(deleted is not None):
+            raise BookError(409,'Роман уже изменился. Обновите полку и попробуйте ещё раз.')
+        if restoring:
+            db.execute('UPDATE novels SET deleted_at=NULL, version=version+1, '
+                       'updated_at=CURRENT_TIMESTAMP WHERE id=?',(ident,))
+        else:
+            db.execute('UPDATE novels SET deleted_at=CURRENT_TIMESTAMP, version=version+1 WHERE id=?',(ident,))
+        # Invalidate tabs opened before the shelf change, including after restore.
+        prior=db.execute('SELECT payload FROM novel_drafts WHERE novel=?',(ident,)).fetchone()
+        if prior:
+            draft=json.loads(prior[0])
+            draft['revision']=version+1
+            db.execute('UPDATE novel_drafts SET payload=? WHERE novel=?',(json.dumps(draft,ensure_ascii=False),ident))
+        return dict(books=shelf(db),trash=trash_shelf(db))
+
 def handle(db, data, completion=None):
     if not isinstance(data,dict):
         raise BookError(400,'Неверный формат запроса.')
     action = data.get('action')
     if action=='list':
-        return dict(books=[dict(zip(('id','title','premise','updated_at'),row)) for row in db.execute(
-            'SELECT id,title,premise,updated_at FROM novels ORDER BY updated_at DESC,rowid DESC')])
+        return dict(books=shelf(db))
+    if action=='trashList':
+        return dict(trash=trash_shelf(db))
+    if action in ('trash','restore'):
+        return change_shelf(db,data,action)
     if action=='create':
         ident = uuid4().hex
         with db:

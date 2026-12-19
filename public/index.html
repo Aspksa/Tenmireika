@@ -482,7 +482,32 @@
     <div id="booksOffline" hidden>Запустите Tenmireika через <strong>Tenmireika.bat</strong>. Полка, черновики и канон хранятся на локальном сервере, а не в демоверсии страницы.</div>
     <div class="books-layout" id="booksLayout" hidden>
       <aside class="books-shelf" aria-labelledby="booksShelfTitle">
-        <h3 id="booksShelfTitle">Полка романов</h3>
+        <div class="books-shelf-toolbar">
+          <h3 id="booksShelfTitle">Полка романов</h3>
+          <details id="booksShelfManage" class="books-shelf-manage">
+            <summary aria-label="Управление полкой" title="Управление полкой">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+            </summary>
+            <div class="books-shelf-actions">
+              <button id="booksTrashStart" type="button" class="books-action books-quiet">Убрать роман в корзину</button>
+              <section id="booksTrashConfirm" aria-labelledby="booksTrashConfirmTitle" hidden>
+                <p id="booksTrashConfirmTitle"></p>
+                <p>Главы, черновик и канон можно вернуть.</p>
+                <button id="booksTrashApply" type="button" class="books-action books-trash-confirm">В корзину</button>
+                <button id="booksTrashCancel" type="button" class="books-action books-quiet">Отмена</button>
+              </section>
+              <details id="booksTrash" class="books-optional">
+                <summary>Корзина</summary>
+                <div id="booksTrashList" aria-live="polite"></div>
+              </details>
+            </div>
+          </details>
+        </div>
+        <label id="booksShelfSearchLabel" hidden>
+          <span class="books-shelf-search-caption">Поиск на полке</span>
+          <input id="booksShelfSearch" type="search" maxlength="120" placeholder="Название романа">
+        </label>
+        <p id="booksShelfCount" aria-live="polite"></p>
         <div id="booksList"></div>
         <details id="booksNew">
           <summary>＋ Новый роман</summary>

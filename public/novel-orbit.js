@@ -115,8 +115,15 @@
   setOpen(true);
   document.addEventListener('novel-route',event => {
     const next = event.detail;
-    if (!next || typeof next.id !== 'string' || !next.id ||
-      (next.kind!=='select' && !Object.hasOwn(labels,next.kind))) return;
+    if (!next || typeof next.id !== 'string' || !next.id) return;
+    if (next.kind==='trash') {
+      events.delete(next.id);
+      if (active===next.id) {
+        active=null; pendingMobile=null; clearRay(); panel.hidden=true;
+      }
+      return;
+    }
+    if (next.kind!=='select' && !Object.hasOwn(labels,next.kind)) return;
     if (next.kind==='select') {
       if (active !== next.id) { clearRay(); pendingMobile = null; }
       active = next.id;

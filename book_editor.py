@@ -325,12 +325,18 @@ def decode(raw, mode, corpus, target, before, locks):
                 status=status,summary=summary,source=source,replacement=replacement,unverifiedCount=unverified)
 
 
+def active_version(db, ident):
+    row=db.execute('SELECT version FROM novels WHERE id=? AND deleted_at IS NULL',(ident,)).fetchone()
+    if row is None:
+        raise BookError(404,'Роман не найден.')
+    return row[0]
+
+
 def handle(db, data, completion=None):
     if not isinstance(data,dict):
         raise BookError(400,'Неверный формат запроса.')
     ident = field(data,'id',32,required=True)
-    if not db.execute('SELECT 1 FROM novels WHERE id=?',(ident,)).fetchone():
-        raise BookError(404,'Роман не найден.')
+    book_version=active_version(db,ident)
     action = data.get('action')
     if action=='editor':
         return report_state(db,ident)
@@ -340,6 +346,8 @@ def handle(db, data, completion=None):
             raise BookError(400,'Выделите фразу, которую хотите защитить.')
         with db:
             db.execute('BEGIN IMMEDIATE')
+            if active_version(db,ident)!=book_version:
+                raise BookError(409,'Роман изменился. Откройте свежую версию.')
             if data.get('remove') is True:
                 db.execute('DELETE FROM novel_locks WHERE novel=? AND line=?',(ident,line))
             elif line not in lines(db,ident):
@@ -357,6 +365,7 @@ def handle(db, data, completion=None):
     if action not in ('editorPreview','editorRun'):
         raise BookError(400,'Неизвестный редакторский инструмент.')
     mode,text,token,corpus,target,before,label = request_context(db,ident,data)
+    token=sha256((str(book_version)+':'+token).encode('ascii')).hexdigest()
     if action=='editorPreview':
         return dict(text=text,characterCount=len(text),token=token,contextLabel=label)
     if data.get('cloud') is not True:
@@ -369,6 +378,9 @@ def handle(db, data, completion=None):
     report = decode(raw,mode,corpus,target,before,lines(db,ident))
     report['contextLabel'] = label
     with db:
+        db.execute('BEGIN IMMEDIATE')
+        if active_version(db,ident)!=book_version:
+            raise BookError(409,'Роман изменился во время разбора. Отчёт не сохранён.')
         cursor = db.execute('INSERT INTO novel_reviews(novel,mode,payload) VALUES(?,?,?)',
                             (ident,mode,json.dumps(report,ensure_ascii=False)))
         db.execute('''DELETE FROM novel_reviews WHERE novel=? AND id NOT IN

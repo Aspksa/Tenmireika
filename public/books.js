@@ -1,6 +1,7 @@
 const booksRoom = $('booksRoom');
 const booksEditor = $('booksEditor');
 const booksFields = booksEditor.elements;
+let trashLoad = 0, shelfConfirmSerial = 0;
 let booksShelf = [], booksCurrent = null, booksSaved = '', booksBusy = false;
 let novelGenerationId = null, scenePlan = null;
 const booksTabs = [['booksTabWrite','booksWriting'], ['booksTabCanon','booksRecords'], ['booksTabStudio','booksStudio']];
@@ -560,6 +561,9 @@ function booksSyncActions() {
   booksEditor.querySelectorAll('button, input, textarea, select').forEach(item => item.disabled = booksBusy);
   $('booksCreate').querySelectorAll('button, input, textarea').forEach(item => item.disabled = booksBusy);
   $('booksList').querySelectorAll('button').forEach(item => item.disabled = booksBusy);
+  $('booksShelfManage').querySelectorAll('button').forEach(item => item.disabled = booksBusy);
+  $('booksTrashStart').hidden = !booksCurrent || !$('booksTrashConfirm').hidden;
+  $('booksShelfSearch').disabled = booksBusy;
   for (const [tab] of booksTabs) $(tab).disabled = booksBusy && !(novelGenerationId && tab==='booksTabCanon');
   const hasCloud = !!preferences?.hasKey;
   const draft = booksCurrent?.draft;
@@ -607,8 +611,8 @@ function booksSyncActions() {
     : dirty ? 'Изменения ещё не сохранены.'
     : draft ? 'Сохранено на ПК.' : '';
   $('booksDraftState').classList.toggle('books-save-error',!!booksSaveError);
-  $('booksDraftState').dataset.state=booksSaveError ? 'error' : booksSaving ? 'saving' :
-    dirty ? 'dirty' : draft ? 'saved' : '';
+  $('booksDraftState').setAttribute('data-state',booksSaveError ? 'error' : booksSaving ? 'saving' :
+    dirty ? 'dirty' : draft ? 'saved' : '');
   booksRenderRings();
   booksRenderBrain();
   $('bookSceneSend').disabled=booksBusy || !scenePlan?.token;
@@ -632,8 +636,17 @@ function booksRenderShelf() {
   const list = $('booksList');
   const previousLeft=list.scrollLeft, previousTop=list.scrollTop;
   list.replaceChildren();
-  if (!booksShelf.length) list.append(element('p','Полка пока пуста.','books-shelf-empty'));
-  for (const book of booksShelf) {
+  const search=$('booksShelfSearch');
+  $('booksShelfSearchLabel').hidden=booksShelf.length<5 && !search.value;
+  const norm=text=>String(text).normalize('NFC').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
+  const tokens=norm(search.value).split(/\s+/u).filter(Boolean);
+  const books=booksShelf.filter(book=>tokens.every(token=>norm(book.title).includes(token)));
+  $('booksShelfCount').textContent=tokens.length ? 'Найдено: '+books.length+' из '+booksShelf.length :
+    booksShelf.length ? 'Романов: '+booksShelf.length : '';
+  if (!books.length) list.append(element('p',booksShelf.length ? 'На полке ничего не найдено.' :
+    'Полка пока пуста.','books-shelf-empty'));
+  let active=null;
+  for (const book of books) {
     const button = element('button',null,'books-shelf-book');
     const words=book.title.match(/[\p{L}\p{N}]+/gu) || [];
     const cover=element('span',null,'books-cover');
@@ -642,7 +655,11 @@ function booksRenderShelf() {
     cover.setAttribute('aria-hidden','true');
     button.append(cover,element('span',book.title,'books-shelf-name'));
     button.type = 'button';
-    if (booksCurrent?.book.id === book.id) button.setAttribute('aria-current','true');
+    button.disabled=booksBusy;
+    if (booksCurrent?.book.id === book.id) {
+      button.setAttribute('aria-current','true');
+      active=button;
+    }
     button.onclick = async () => {
       if (booksCurrent?.book.id !== book.id && await booksCanLeave() && booksRoom.open) {
         booksTask(async () => {
@@ -657,7 +674,6 @@ function booksRenderShelf() {
   }
   list.scrollLeft=previousLeft;
   list.scrollTop=previousTop;
-  const active=list.querySelector('[aria-current=true]');
   if (active && list.getClientRects().length) {
     // Scroll the shelf only, not the dialog or the writing position.
     const box=list.getBoundingClientRect(), selected=active.getBoundingClientRect();
@@ -667,6 +683,103 @@ function booksRenderShelf() {
     else if (selected.bottom>box.bottom) list.scrollTop+=selected.bottom-box.bottom+3;
   }
 }
+$('booksShelfSearch').oninput=booksRenderShelf;
+function clearShelfConfirm() {
+  shelfConfirmSerial++;
+  $('booksTrashConfirm').hidden=true;
+  $('booksTrashStart').hidden=!booksCurrent;
+}
+function renderTrash(rows) {
+  trashLoad++;
+  const list=$('booksTrashList');
+  list.replaceChildren();
+  if (!rows.length) list.append(element('p','Корзина пуста.','books-hint'));
+  for (const book of rows) {
+    const row=element('div',null,'books-trash-row');
+    const action=element('button','Восстановить','books-action books-quiet');
+    action.type='button';
+    action.setAttribute('aria-label','Восстановить «'+book.title+'»');
+    action.onclick=()=>booksTask(async ()=>{
+      const result=await api('books',{action:'restore',id:book.id,book_version:book.version});
+      booksShelf=result.books;
+      $('booksShelfSearch').value='';
+      renderTrash(result.trash);
+      if (!booksCurrent) {
+        const restored=await api('books',{action:'get',id:book.id});
+        booksShow(restored);
+        $('booksNew').open=false;
+      }
+      booksRenderShelf();
+      booksReport('Роман «'+book.title+'» восстановлен.');
+      $('booksTrash')?.querySelector('summary')?.focus({preventScroll:true});
+    });
+    row.append(element('strong',book.title),action);
+    list.append(row);
+  }
+}
+$('booksShelfManage').ontoggle=()=>{
+  if (!$('booksShelfManage').open) {
+    clearShelfConfirm();
+    $('booksTrash').open=false;
+  }
+};
+$('booksTrash').ontoggle=async ()=>{
+  if (!$('booksTrash').open) return;
+  const panel=$('booksTrashList'), token=++trashLoad;
+  panel.replaceChildren(element('p','Загружаю корзину…','books-hint'));
+  try {
+    const result=await api('books',{action:'trashList'});
+    if (token===trashLoad && $('booksTrash').open) renderTrash(result.trash);
+  } catch (error) {
+    if (token===trashLoad && $('booksTrash').open) panel.replaceChildren(element('p',error.message,'books-hint'));
+  }
+};
+$('booksTrashStart').onclick=()=>{
+  if (!booksCurrent || booksBusy) return;
+  shelfConfirmSerial++;
+  $('booksTrashConfirmTitle').textContent='Убрать «'+booksCurrent.book.title+'»?';
+  $('booksTrashConfirm').hidden=false;
+  $('booksTrashStart').hidden=true;
+  $('booksTrashCancel').focus();
+};
+$('booksTrashCancel').onclick=()=>{
+  clearShelfConfirm();
+  $('booksTrashStart').focus();
+};
+$('booksTrashApply').onclick=async ()=>{
+  if (!booksCurrent || booksBusy || booksLeaving || $('booksTrashConfirm').hidden) return;
+  const id=booksCurrent.book.id, confirmation=shelfConfirmSerial;
+  await settleBookAutosave();
+  if (booksDirty() && !await saveBookDraft()) {
+    booksReport('Сначала сохрани черновик. Роман остался на полке.',true);
+    return;
+  }
+  if (!booksRoom.open || booksCurrent?.book.id!==id || booksDirty() || booksBusy ||
+      confirmation!==shelfConfirmSerial || !$('booksShelfManage').open) return;
+  await booksTask(async ()=>{
+    const book=booksCurrent.book;
+    const result=await api('books',{action:'trash',id,book_version:book.version});
+    reader()?.beforeNavigate?.();
+    ringEvent(id,'reset');
+    document.dispatchEvent(new CustomEvent('novel-route',{detail:{kind:'trash',id}}));
+    booksCurrent=null;
+    booksSaved='';
+    booksShelf=result.books;
+    $('booksShelfSearch').value='';
+    clearShelfConfirm();
+    $('booksShelfManage').open=false;
+    renderTrash(result.trash);
+    $('booksWorkspace').hidden=true;
+    $('booksWelcome').hidden=false;
+    clearScenePlan();
+    try { localStorage.removeItem('tenmireika.books.last'); } catch {}
+    booksRenderShelf();
+    if (booksShelf.length) booksShow(await api('books',{action:'get',id:booksShelf[0].id}));
+    else $('booksNew').open=true;
+    booksReport('Роман «'+book.title+'» в корзине. Его можно восстановить.');
+    $('booksShelfManage').querySelector('summary')?.focus({preventScroll:true});
+  });
+};
 function booksShow(result) {
   clearScenePlan();
   const {book,parts,draft,canon} = result;
@@ -676,6 +789,7 @@ function booksShow(result) {
   sceneLoadParts(parts,wasSameBook);
   sceneClear('memory');
   if (!wasSameBook) {
+    clearShelfConfirm();
     studioReset();
     ringReport = '';
     booksSwitchTab('booksTabWrite',false,false);
@@ -759,6 +873,8 @@ async function openBooksRoom(preferredId=null,node=null) {
     return;
   }
   clearScenePlan();
+  $('booksShelfManage').open=false;
+  $('booksShelfSearch').value='';
   booksRoom.showModal();
   $('booksError').hidden = true;
   $('booksStatus').textContent = '';
