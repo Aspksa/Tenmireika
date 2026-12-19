@@ -215,6 +215,12 @@ function booksSwitchTab(tab, focus = false, remember = true) {
   if (tab==='booksTabStudio') studioLoad();
   reader()?.restore(tab);
 }
+$('bookReadTools')?.addEventListener('book-contents-jump',event=>{
+  const {book,chapter,partId}=event.detail || {};
+  if (book!==booksCurrent?.book.id || (booksBusy && novelGenerationId!==book)) return;
+  booksSwitchTab('booksTabCanon');
+  reader()?.jumpTo(chapter,partId);
+});
 for (const [tab] of booksTabs) {
   $(tab).onclick = () => booksSwitchTab(tab);
   $(tab).onkeydown = event => {

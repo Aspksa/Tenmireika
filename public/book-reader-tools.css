@@ -1,0 +1,52 @@
+#bookReadAppearanceBody {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: .65rem .85rem;
+  padding: .65rem;
+}
+#booksRoom #bookReadAppearanceBody label {
+  color: #b6c8d8;
+  font-size: .79rem;
+  font-weight: 600;
+  min-width: 0;
+}
+#bookReadAppearanceBody select {
+  min-height: 38px;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #46566a;
+  border-radius: 8px;
+  background: #152431;
+  color: #f0f4fb;
+  padding: .38rem .55rem;
+  font: inherit;
+  font-size: .88rem;
+}
+
+#booksRoom[data-book-read-size="small"] .book-page {
+  font-size: clamp(.95rem, .90rem + .23vw, 1.13rem);
+}
+#booksRoom[data-book-read-size="large"] .book-page {
+  font-size: clamp(1.23rem, 1.10rem + .47vw, 1.48rem);
+}
+#booksRoom[data-book-read-width="narrow"] .book-page { width: min(100%, 56ch); }
+#booksRoom[data-book-read-width="wide"] .book-page { width: min(100%, 88ch); }
+#booksRoom[data-book-read-spacing="compact"] .book-page { line-height: 1.46; }
+#booksRoom[data-book-read-spacing="loose"] .book-page { line-height: 2; }
+
+#booksRoom[data-book-read-theme="light"] .book-page {
+  color-scheme: light;
+  color: #24292c;
+  background: #faf8f3;
+  --read-marker: #62594c;
+  --read-focus: #164762;
+}
+#booksRoom[data-book-read-theme="sepia"] .book-page {
+  color-scheme: light;
+  color: #3a2a19;
+  background: #efe0bd;
+  --read-marker: #695236;
+  --read-focus: #6b481b;
+}
+#booksRoom .book-page-seam { color: var(--read-marker, #cabb98); }
+#booksRoom .book-page [data-read-anchor]:focus { outline-color: var(--read-focus, #a9ddf7); }

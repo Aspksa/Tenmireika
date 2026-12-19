@@ -19,13 +19,16 @@
   <script defer src="book-brain.js"></script>
   <script defer src="books.js"></script>
   <link rel="stylesheet" href="book-brain.css">
+  <script defer src="book-reader-index.js"></script>
   <script defer src="book-reader.js"></script>
+  <script defer src="book-reader-tools.js"></script>
   <script defer src="book-rings.js"></script>
   <link rel="stylesheet" href="book-rings.css">
   <script defer src="novel-orbit.js"></script>
   <link rel="stylesheet" href="novel-orbit.css">
   <link rel="stylesheet" href="books.css">
   <link rel="stylesheet" href="book-reader.css">
+  <link rel="stylesheet" href="book-reader-tools.css">
   <link rel="stylesheet" href="lab.css">
   <link rel="stylesheet" href="vk.css">
 </head>
@@ -531,6 +534,16 @@
               <button type="button" id="booksTabWrite" role="tab" aria-controls="booksWriting" aria-selected="true">Пишем</button>
               <button type="button" id="booksTabCanon" role="tab" aria-controls="booksRecords" aria-selected="false" tabindex="-1">Части и канон</button>
               <button type="button" id="booksTabStudio" role="tab" aria-controls="booksStudio" aria-selected="false" tabindex="-1">Редакторская</button>
+            </div>
+            <div class="book-read-tools" id="bookReadTools" aria-label="Инструменты чтения" hidden>
+              <details id="bookReadContents" name="reader-tools">
+                <summary>Оглавление</summary>
+                <div class="book-read-dropdown" id="bookReadContentsBody"></div>
+              </details>
+              <details id="bookReadAppearance" name="reader-tools">
+                <summary aria-label="Аа · оформление текста">Аа</summary>
+                <div class="book-read-dropdown" id="bookReadAppearanceBody"></div>
+              </details>
             </div>
             <section id="booksWriting" role="tabpanel" aria-labelledby="booksTabWrite">
               <form id="booksEditor">

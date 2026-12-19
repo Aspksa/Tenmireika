@@ -39,11 +39,12 @@ ASSETS = {
     'lab.css': 'text/css; charset=utf-8',
     'books.css': 'text/css; charset=utf-8',
     'book-reader.css': 'text/css; charset=utf-8',
+    'book-reader-tools.css': 'text/css; charset=utf-8',
     'book-rings.css': 'text/css; charset=utf-8',
     'book-brain.css': 'text/css; charset=utf-8',
     'novel-orbit.css': 'text/css; charset=utf-8',
     'vk.css': 'text/css; charset=utf-8',
-    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'knowledge', 'chat', 'settings', 'vk', 'dashboard', 'manager', 'lab', 'books', 'book-reader', 'book-rings', 'book-brain', 'novel-orbit')},
+    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'knowledge', 'chat', 'settings', 'vk', 'dashboard', 'manager', 'lab', 'books', 'book-reader-index', 'book-reader', 'book-reader-tools', 'book-rings', 'book-brain', 'novel-orbit')},
 }
 
 

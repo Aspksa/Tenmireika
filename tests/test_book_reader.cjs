@@ -28,11 +28,13 @@ function harness(storage=new Map()) {
   parts.top=0;
   const nodes={booksRoom:room,booksDraftPage:draft,booksParts:parts}, window={};
   const frames=[];
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/book-reader.js'),'utf8'),{
+  const sandbox=vm.createContext({
     document:{getElementById:id=>nodes[id],createElement:element,createTextNode:text=>({text})},
-    window,requestAnimationFrame:fn=>frames.push(fn),
+    window,requestAnimationFrame:fn=>frames.push(fn),setTimeout:()=>1,clearTimeout(){},
     localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}
   });
+  for (const script of ['book-reader-index.js','book-reader.js'])
+    vm.runInContext(fs.readFileSync(path.join(__dirname,'../public/',script),'utf8'),sandbox);
   const flush=()=>{ while(frames.length) frames.shift()(); };
   return {r:window.tenBookReader,room,draft,parts,storage,focused:()=>focused,flush,
     scroll:y=>{room.scrollTop=y; handlers.get('scroll')(); flush();}};
@@ -100,6 +102,7 @@ assert.equal(h.r.readDraft(),true);
 h.flush();
 assert.equal(h.room.scrollTop,105,'normal draft entry restores its separate bookmark');
 
+h.r.beforeNavigate();
 const reopened=harness(h.storage);
 reopened.r.render(result);
 reopened.r.restore('booksTabCanon');

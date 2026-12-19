@@ -25,3 +25,83 @@
   .book-page { padding: 12px; border-radius: 8px; line-height:1.67; }
   .book-chapter-choice select { min-height: 38px; }
 }
+
+/* These additions affect the rendered book, never the editable manuscript. */
+.book-page .book-prose-heading {
+  margin:1.55em 0 .58em;
+  color:inherit;
+  font:700 1.03em/1.35 Georgia,'Times New Roman',serif;
+}
+.book-page .book-prose-dialogue {
+  padding-inline-start:.85em;
+  text-indent:-.85em;
+  margin-block-end:.58em;
+}
+.book-page em { font-style:italic; }
+.book-page .book-prose-break {
+  border:0; border-top:1px solid currentColor;
+  margin-block:1.65em; opacity:.34;
+}
+.book-read-tools {
+  display:flex;
+  justify-content:flex-end;
+  gap:.25rem;
+  margin:-.5rem 0 .6rem;
+  position:sticky;
+  top:0;
+  z-index:4;
+  /* Only the two controls and their disclosures intercept reading gestures. */
+  pointer-events:none;
+}
+.book-read-tools > details { pointer-events:auto; }
+#booksRoom .book-read-tools > details > summary {
+  display:block;
+  list-style:none;
+  padding:.34rem .58rem;
+  border:1px solid #3c4653;
+  background:#131b25;
+  border-radius:7px;
+  min-height:32px;
+  color:#e7dbc8;
+  font-size:.8rem;
+}
+#booksRoom .book-read-tools > details > summary::-webkit-details-marker { display:none; }
+#booksRoom .book-read-tools > details[open] > summary { border-color:#a88b58; color:#fff1cd; }
+.book-read-dropdown {
+  position:absolute;
+  right:0;
+  top:calc(100% + .35rem);
+  z-index:5;
+  min-width:min(15.5rem,calc(100vw - 42px));
+  width:max-content;
+  max-width:min(22rem,calc(100vw - 42px));
+  max-height:min(20rem,45dvh);
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:.6rem;
+  background:#151e29;
+  border:1px solid #675741;
+  border-radius:9px;
+  box-shadow:0 12px 26px #05080b80;
+}
+.book-contents-list, .book-contents-list ol { margin:0; padding:0; list-style:none; }
+.book-contents-list ol { padding-inline-start:.65rem; }
+.book-contents-list > li + li { border-top:1px solid var(--book-line); margin-top:.4rem; padding-top:.35rem; }
+.book-contents-list button {
+  justify-content:flex-start;
+  width:100%;
+  height:auto;
+  min-height:34px;
+  padding:.3rem .55rem;
+  color:#eadfcd;
+  text-align:start;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  font-size:.86rem;
+}
+.book-contents-list ol button { color:#bfc7d1; }
+.book-page [data-read-anchor], .book-page section { scroll-margin-block-start:3rem; }
+@media (max-width:620px) {
+  #booksRoom .book-read-tools > details > summary { min-height:38px; padding:.46rem .65rem; }
+  .book-page .book-prose-dialogue { padding-inline-start:.6em; text-indent:-.6em; }
+}
