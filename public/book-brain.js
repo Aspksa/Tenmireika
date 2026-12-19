@@ -83,7 +83,8 @@
   }
   function form() {
     const data = view?.form?.() || {};
-    return {prompt:data.prompt || '',pov:data.pov || '',text:data.text || ''};
+    return {prompt:data.prompt || '',pov:data.pov || '',text:data.text || '',
+      ...(data.memoryAnchor ? {memoryAnchor:data.memoryAnchor} : {})};
   }
   async function run(action, args, apply) {
     if (pending || view?.busy || !view?.api) return;
@@ -557,6 +558,10 @@
         content.append(actions);
       }
     }
+    for (const model of arr(growth.models)) {
+      const name=model.model_id || 'Модель неизвестна (старые записи)';
+      content.append(el('p',name+': черновиков '+model.generations+', с отзывом '+model.rated+'.','brain-hint'));
+    }
     const lessons=arr(growth.lessons);
     if (!lessons.length) content.append(el('p','Уроков пока нет.','brain-hint'));
     for (const lesson of lessons.slice(0,35)) {
@@ -568,20 +573,21 @@
       if (sources.length) detail.append(el('p','Источники: '+sources.map(x=>'черновик №'+x.generation).join(', ')+'.','brain-hint'));
       const outcomes=arr(lesson.outcome_sources);
       if (outcomes.length) detail.append(el('p','Возможная связь с оценками: '+outcomes.map(x=>
-        '№'+x.generation+' · '+(x.rating==='better'?'лучше':'не подошло')).join(', ')+'.','brain-hint'));
+        (x.model_id ? x.model_id+' · ' : '')+'№'+x.generation+' · '+(x.rating==='better'?'лучше':'не подошло')).join(', ')+'.','brain-hint'));
       if (applications.length) detail.append(el('p','После применения оборот остался в '+applications.filter(x=>x.phrase_found).length+
         ' из '+applications.length+' показанных генераций. Это не оценка всей сцены.','brain-hint'));
       if (applications.length) detail.append(el('p','Применяли в черновиках: '+applications.map(x=>x.generation).join(', ')+'.','brain-hint'));
       if (lesson.comparison) {
-        const {baseline,with_lesson,check,observed}=lesson.comparison;
-        if (observed?.before && observed?.with_lesson) {
-          const count=group=>group.present+' из '+group.total;
-          detail.append(el('p','Оборот встречался: до урока '+count(observed.before)+
-            ' сохранённых генераций; с уроком '+count(observed.with_lesson)+
-            '. Это наблюдение по текстам, не доказательство эффекта и не оценка качества.','brain-hint'));
-        } else if (observed===null) {
-          detail.append(el('p','Сравнение появится, когда будет минимум по две сохранённые генерации до и с применением урока.','brain-hint'));
+        const {baseline,with_lesson,check}=lesson.comparison;
+        const comparisons=arr(lesson.model_outcomes);
+        const summary=group=>group.better+' «Лучше», '+group.did_not_fit+' «Не подошло»';
+        for (const row of comparisons) {
+          detail.append(el('p',row.model_id+': до первого применения — '+summary(row.baseline)+
+            '; с уроком в запросе — '+summary(row.with_lesson)+'. '+
+            (row.comparable ? 'Наблюдение по отзывам, не доказательство эффекта и не оценка качества.' :
+              'Пока нужно не менее двух отзывов в каждой группе.'),'brain-hint'));
         }
+        if (!comparisons.length) detail.append(el('p','Для сравнения нужны генерации с известной моделью, в запрос которых включён урок.','brain-hint'));
         if (typeof baseline==='string' && baseline) detail.append(el('p','Пример без урока: '+baseline));
         if (typeof with_lesson==='string' && with_lesson) detail.append(el('p','Пример с уроком: '+with_lesson));
         if (typeof check==='string' && check) detail.append(el('p','Как проверить: '+check));

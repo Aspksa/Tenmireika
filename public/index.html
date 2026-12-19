@@ -670,6 +670,7 @@
                   <button type="button" id="booksAccept" class="books-action books-primary" disabled>Принять часть</button>
                   <button type="submit" id="booksSave" class="books-action books-quiet">Сохранить черновик</button>
                 </div>
+                <p id="booksAnchorConflict" class="books-hint" hidden>Чтобы принять историческую сцену, уберите факты для канона или верните время «По ходу романа». Черновик можно сохранить как есть.</p>
                 <p id="booksDraftState" class="books-draft-state" aria-live="polite"></p>
                 <details id="booksOptions" class="books-optional">
                   <summary>Настройки части</summary>
@@ -689,6 +690,12 @@
                       <input name="pov" maxlength="100" placeholder="Например: Тэнри (необязательно)">
                     </label>
                   </div>
+                  <label>Когда происходит сцена
+                    <select name="memoryAnchor" aria-describedby="booksAnchorHint">
+                      <option value="">По ходу романа</option>
+                    </select>
+                  </label>
+                  <p id="booksAnchorHint" class="books-hint" hidden>Память остановится на выбранном моменте: более поздние события не учитываются, канон не обновляется.</p>
                   <details id="booksFacts">
                     <summary>Факты для канона <span id="booksFactCount"></span></summary>
                     <label>Один факт на строку

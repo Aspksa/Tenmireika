@@ -9,6 +9,7 @@ import book_graph
 import book_growth
 import book_rag
 import book_trace_evidence
+import novel_long_memory
 import book_titles
 import scene_craft
 import scene_impact
@@ -39,7 +40,7 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS novel_drafts (novel TEXT PRIMARY KEY, payload TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS novel_scene_style (
             part_id INTEGER PRIMARY KEY, tone TEXT NOT NULL, pov TEXT NOT NULL,
-            aftermath TEXT NOT NULL DEFAULT ''
+            aftermath TEXT NOT NULL DEFAULT '', memory_anchor TEXT NOT NULL DEFAULT ''
         );
     """)
     if 'deleted_at' not in {row[1] for row in db.execute('PRAGMA table_info(novels)')}:
@@ -48,6 +49,8 @@ def initialize(db):
     columns = {row[1] for row in db.execute('PRAGMA table_info(novel_scene_style)')}
     if 'aftermath' not in columns:
         db.execute("ALTER TABLE novel_scene_style ADD COLUMN aftermath TEXT NOT NULL DEFAULT ''")
+    if 'memory_anchor' not in columns:
+        db.execute("ALTER TABLE novel_scene_style ADD COLUMN memory_anchor TEXT NOT NULL DEFAULT ''")
     book_growth.initialize(db)
 
 
@@ -92,16 +95,17 @@ def state(db, ident):
         raise BookError(404,'Роман не найден.')
     book = dict(zip(('id','title','premise','updated_at','version'),row))
     parts = [dict(id=i,chapter=c,title=t,text=x,changes=json.loads(facts),
-                  tone=tone or scene_craft.DEFAULT_TONE,pov=pov or '',aftermath=aftermath or '')
-             for i,c,t,x,facts,tone,pov,aftermath in db.execute(
-        'SELECT p.id,p.chapter,p.title,p.text,p.changes,s.tone,s.pov,s.aftermath FROM novel_parts AS p '
+                  tone=tone or scene_craft.DEFAULT_TONE,pov=pov or '',aftermath=aftermath or '', memory_anchor=anchor or '')
+             for i,c,t,x,facts,tone,pov,aftermath,anchor in db.execute(
+        'SELECT p.id,p.chapter,p.title,p.text,p.changes,s.tone,s.pov,s.aftermath,s.memory_anchor FROM novel_parts AS p '
         'LEFT JOIN novel_scene_style AS s ON s.part_id=p.id WHERE p.novel=? ORDER BY p.id',(ident,))]
     canon = {label:dict(value=value,part_id=source) for label,value,source in db.execute(
         'SELECT label,value,part_id FROM novel_canon WHERE novel=? ORDER BY slot',(ident,))}
     draft = db.execute('SELECT payload FROM novel_drafts WHERE novel=?',(ident,)).fetchone()
     value = json.loads(draft[0]) if draft else None
     if value is not None:
-        value['conflict_rows']=book_trace_evidence.canon_conflicts(canon,value.get('facts',{}),slot)
+        value['conflict_rows']=([] if value.get('memory_anchor') else
+                                book_trace_evidence.canon_conflicts(canon,value.get('facts',{}),slot))
     return dict(book=book,parts=parts,canon=canon,draft=value)
 
 
@@ -125,6 +129,40 @@ def conflicts(canon,facts):
 
 
 
+
+def anchor_value(data,current):
+    value=field(data,'memoryAnchor',30,(current.get('draft') or {}).get('memory_anchor',''))
+    if value:
+        memory_time(current,value)  # Reject stale, foreign and flashback anchors at the boundary.
+    return value
+
+
+def memory_time(current, anchor=''):
+    # Historical passages can be accepted as narrative; they are not events
+    # newly happening in the main timeline and cannot serve as time anchors.
+    parts=[p for p in current['parts'] if not p.get('memory_anchor')]
+    if not anchor:
+        return dict(current,parts=parts),None
+    match=re.fullmatch(r'(before|after):([1-9][0-9]{0,18})',anchor)
+    if not match:
+        raise BookError(400,'Выбери момент из принятых частей романа.')
+    side,ident=match[1],int(match[2])
+    index=next((i for i,p in enumerate(parts) if p['id']==ident),None)
+    if index is None:
+        raise BookError(400,'Эта часть не подходит как момент памяти данного романа.')
+    relative=parts[index]
+    included=parts[:index+int(side=='after')]
+    by_slot={}
+    for part in included:
+        for label,value in part.get('changes',{}).items():
+            by_slot[slot(label)]=(label,dict(value=value,part_id=part['id']))
+    # The current synopsis may spoil a future revelation; omit it entirely.
+    scoped=dict(current,parts=included,canon=dict(by_slot.values()),
+                book=dict(current['book'],premise=''))
+    scope=dict(partId=ident,chapter=relative['chapter'],title=relative['title'],side=side,
+               label='До принятой части' if side=='before' else 'После принятой части')
+    return scoped,scope
+
 def draft_fields(data,current):
     last = current['parts'][-1]['chapter'] if current['parts'] else 1
     maximum = min(last+1,9999) if current['parts'] else 1
@@ -140,6 +178,7 @@ def draft_fields(data,current):
     if pov and not pov.isprintable():
         raise BookError(400,'Укажите точку зрения одной строкой.')
     return dict(chapter=chapter,title=field(data,'title',120,old.get('title','')),tone=tone,pov=pov,
+                memory_anchor=anchor_value(data,current),
                 prompt=field(data,'prompt',4000,old.get('prompt','')),
                 text=field(data,'text',60000,old.get('text','')),
                 facts=fact_map(data.get('facts',old.get('facts',{}))),warnings=[])
@@ -149,22 +188,30 @@ _BARE_SCENE_COMMAND = re.compile(
     r'(?:дальше|продолжи|продолжай|следующая сцена|следующая часть|перепиши|переделай|исправь)[.!?… ]*')
 
 
-def scene_context(current, prompt, pov, text, *, include_ending=False):
+_EXPLICIT_FLASHBACK = re.compile(r'^(?:фл[эе]ш[ -]?б[эе]к|воспоминание|сцена в прошлом)\b',re.I)
+
+
+def scene_context(current, prompt, pov, text, *, include_ending=False, anchor='', scoped=None, time_scope=None):
+    if scoped is None:
+        scoped,time_scope=memory_time(current,anchor)
+    current=scoped
     memory = scene_memory.gather(current,prompt,pov,text)
+    if not time_scope and _EXPLICIT_FLASHBACK.match(scene_memory.norm(prompt)):
+        memory['question']='Для воспоминания выбери момент памяти в «Настройки части».'
     bare=not prompt.strip() or bool(_BARE_SCENE_COMMAND.fullmatch(scene_memory.norm(prompt)))
     last = current['parts'][-1] if current['parts'] else None
     if bare:
-        # Use the accepted ending/aftermath as a retrieval cue, not the
-        # unaccepted draft. An explicit instruction always takes precedence.
         tail = last['text'][-850:] if last else current['book']['premise'][:850]
         effect = (memory['aftermath'] or {}).get('text','')
         cue = ' '.join(filter(None,(pov,effect,tail)))
     else:
         cue = ' '.join(filter(None,(prompt,pov)))
-    graph = book_graph.inspect(current,prompt,pov,text)
+    graph=book_graph.inspect(current,prompt,pov,text)
     memory['references'],limited=book_rag.recall(current,cue,graph,include_ending=include_ending)
     memory['recallLimited']=limited
     memory['recallFromEnding']=bool(bare and last)
+    memory['timeScope']=time_scope
+    memory.update(novel_long_memory.collect(current,cue,slot))
     return memory
 
 
@@ -184,10 +231,12 @@ def preview_digest(current, messages, route=None):
 
 
 def prepare_scene(current, draft, keep=(), omit=(), habits=()):
-
-    # Smaller, explicit context: no other novels, VK records or ordinary chat.
+    current,time_scope=memory_time(current,draft.get('memory_anchor',''))
+    if time_scope:
+        habits=()  # A later lesson must not accidentally introduce a later plot detail.
     last = current['parts'][-1] if current['parts'] else None
-    memory = scene_context(current,draft['prompt'],draft['pov'],draft['text'])
+    memory = scene_context(current,draft['prompt'],draft['pov'],draft['text'],
+                           scoped=current,time_scope=time_scope)
     if memory['question']:
         raise BookError(409,memory['question'])
     merge_continuation = memory['intent']=='continue' and bool(draft['text'])
@@ -200,6 +249,8 @@ def prepare_scene(current, draft, keep=(), omit=(), habits=()):
             prompt = 'Предложи новую версию текущего черновика, сохранив ход сцены и установленные факты.'
         elif last:
             prompt = 'Продолжи с последней принятой части.'
+        elif time_scope:
+            raise BookError(400,'В выбранном прошлом ещё нет принятых событий. Опиши, что должно произойти в этой сцене.')
         elif premise:
             prompt = 'Начни первую часть по задумке романа. Покажи одну начальную сцену, не пересказывай всю историю.'
         else:
@@ -212,16 +263,30 @@ def prepare_scene(current, draft, keep=(), omit=(), habits=()):
         output=[]
         for i,row in enumerate(entries):
             label=row.get('title') or row.get('key') or ' · '.join(filter(None,(row.get('owner'),row.get('topic'))))
+            detail=row.get('quote') or row.get('value') or row.get('state') or row.get('text')
+            if name=='identity':
+                label='Псевдоним · '+row['owner']
+                detail=(row['owner']+' → '+row['alias']+'. Подтверждённые свидетели: '+
+                        (', '.join(row.get('witnesses',[])) or 'не указаны'))
+            if name=='older':
+                label='Дальнее последствие · '+label
+            if name=='thread':
+                label='Открытая линия · '+label
             if row.get('chapter') is not None:
                 label=f"Глава {row['chapter']} · {label}"
-            detail=row.get('quote') or row.get('value') or row.get('state')
-            if row.get('reason'):
+            if row.get('reason') and detail and name!='thread':
                 detail=row['reason']+'\n'+detail
             if include(f'{name}-{i}',label,detail) is not None:
                 output.append(row)
         return output
-    for key,group in [('references','source'),('relatedFacts','fact'),('knowledge','knowledge'),('world','world')]:
-        memory[key]=rows(group,memory[key])
+    # Keep unmatched open lines visible locally, but do not steer an unrelated scene with them.
+    memory['storyThreads']=[row for row in memory.get('storyThreads',[]) if row.get('reason')=='cue_match']
+    memory['relatedFacts']=[row for row in memory['relatedFacts']
+                            if scene_memory.fact_fields(row['key'])[1]!='alias'
+                            and not book_continuity.thread_event(row['key'],row['value'])]
+    for key,group in [('references','source'),('relatedFacts','fact'),('knowledge','knowledge'),('world','world'),
+                      ('olderConsequences','older'),('identities','identity'),('storyThreads','thread')]:
+        memory[key]=rows(group,memory.get(key,[]))
     canon = {row['key']:row['value'] for row in memory['relatedFacts']}
     if memory['aftermath'] and include('consequence','Последствие предыдущей сцены',memory['aftermath']['text']) is None:
         memory['aftermath']=None
@@ -232,7 +297,7 @@ def prepare_scene(current, draft, keep=(), omit=(), habits=()):
     if draft_context and include('draft','Текст текущего черновика',draft_context) is None: draft_context=''
     if tail and include('tail','Конец последней принятой части',tail) is None: tail=''
     if repeats and include('repeat','Недавние фразы для проверки повторов',json.dumps(repeats,ensure_ascii=False)) is None: repeats=[]
-    context = dict(title=current['book']['title'],premise=premise,
+    context = dict(title='' if time_scope else current['book']['title'],premise=premise,
                    chapter=draft['chapter'], canon=canon,
                    last_accepted=tail,
                    draft=draft_context,
@@ -241,7 +306,12 @@ def prepare_scene(current, draft, keep=(), omit=(), habits=()):
                                                           for row in memory['references']],
                    character_knowledge=memory['knowledge'], established_world_state=memory['world'],
                    preceding_consequence=memory['aftermath'],
+                   older_consequences=[{k:v for k,v in row.items() if k!='reason'} for row in memory['olderConsequences']],
+                   confirmed_identities=memory['identities'],
+                   open_story_threads=[{k:v for k,v in row.items() if k!='reason'} for row in memory['storyThreads']],
                    repeated_phrases=repeats)
+    if time_scope:
+        context['historic_memory']=True
     if habits:
         context['author_style_habits']=[row['rule'] for row in habits]
     if keep and not merge_continuation:
@@ -266,6 +336,11 @@ def prepare_scene(current, draft, keep=(), omit=(), habits=()):
         '«Маскировка · Имя» или «Состояние · Имя». Не считай, что персонаж знает то, чего нет '
         'в его личных сведениях; контекст автора не даёт персонажу знаний. '
         'Место, время и владение предметом бери из established_world_state, пока действие не изменит их. '
+        'Старые последствия и открытые линии — напоминания, не обязательство ускорять развязку. '
+        'confirmed_identities даёт сведения автору: герой узнаёт псевдоним только при явно показанном открытии '
+        'или если он указан среди подтверждённых свидетелей. Отсутствие свидетеля не утверждает обратное. '
+        'При historic_memory пиши только из показанного состояния прошлого и указаний автора. '
+        'Не добавляй последствия для настоящего канона; верни пустые facts и aftermath. '
         'Если причинного последствия нет в сцене, aftermath оставь пустым. '
         'Если фактов или замечаний нет, верни пустой объект или список. '
         'author_style_habits — подтверждённые предпочтения автора для этой книги, ниже текущего задания, канона и выбранной точки зрения.'
@@ -288,11 +363,11 @@ def generate(current, draft, completion, keep=(), prepared=None):
             raise ValueError
         text = field(result,'text',60000,required=True)
         title = field(result,'title',120)
-        facts = fact_map(result.get('facts',{}))
+        facts = {} if draft.get('memory_anchor') else fact_map(result.get('facts',{}))
         warnings = result.get('warnings',[])
         suggestions = result.get('plot_suggestions',[])
         proposed_pov = field(result,'pov',100)
-        aftermath = ' '.join(field(result,'aftermath',600).split())
+        aftermath = '' if draft.get('memory_anchor') else ' '.join(field(result,'aftermath',600).split())
         if proposed_pov and not proposed_pov.isprintable():
             raise ValueError
         for items,cap in ((warnings,20),(suggestions,3)):
@@ -317,6 +392,9 @@ def generate(current, draft, completion, keep=(), prepared=None):
         title = draft['title'] or title
     # Keep local audit labels; never add them to messages sent to the model.
     memory['selection']=[{key:choice[key] for key in ('key','label','selected')} for choice in choices]
+    if draft.get('memory_anchor'):
+        # Preserve explicitly authored proposals for recovery, but never apply them to the present.
+        facts=draft['facts']
     return dict(draft,text=text,title=title or draft['title'],facts=facts,warnings=warnings,
                 pov=draft['pov'] or proposed_pov,plot_suggestions=suggestions,
                 context=memory,aftermath=aftermath)
@@ -368,7 +446,7 @@ def change_shelf(db, data, action):
             db.execute('UPDATE novel_drafts SET payload=? WHERE novel=?',(json.dumps(draft,ensure_ascii=False),ident))
         return dict(books=shelf(db),trash=trash_shelf(db))
 
-def handle(db, data, completion=None, *, route=None, model_options=None):
+def handle(db, data, completion=None, *, route=None, model_options=None, model_id=''):
     if not isinstance(data,dict):
         raise BookError(400,'Неверный формат запроса.')
     action = data.get('action')
@@ -406,9 +484,11 @@ def handle(db, data, completion=None, *, route=None, model_options=None):
                field(data,'pov',100,previous.get('pov','')),
                field(data,'text',60000,previous.get('text','')))
         if action=='bookGraph':
+            full=data.get('full') is True
+            graph_view=current if full else memory_time(current,anchor_value(data,current))[0]
             draft = dict(previous,prompt=cue[0],pov=cue[1],text=cue[2])
-            return book_graph.inspect(dict(current,draft=draft),*cue,full=data.get('full') is True)
-        return scene_context(current,*cue,include_ending=True)
+            return book_graph.inspect(dict(graph_view,draft=draft),*cue,full=full)
+        return scene_context(current,*cue,include_ending=True,anchor=anchor_value(data,current))
     if action=='bookSearch':
         query=field(data,'query',500,required=True)
         graph=book_graph.inspect(current,prompt=query,full=True)
@@ -456,12 +536,14 @@ def handle(db, data, completion=None, *, route=None, model_options=None):
         keep=[line for line in lines(db,ident) if line in draft['text']]
         prepared=prepare_scene(current,draft,keep,omissions(data),book_growth.active_rules(db,ident))
         messages,choices,memory,merge,_=prepared
-        continuity=book_continuity.inspect(current,slot,prompt=draft['prompt'],facts=draft['facts'])
+        scoped,time_scope=memory_time(current,draft.get('memory_anchor',''))
+        continuity=book_continuity.inspect(scoped,slot,prompt=draft['prompt'],facts=draft['facts'],
+                                          timeline_fixed=bool(time_scope))
         token=preview_digest(current,messages,route) if route is None or route['allowed'] else None
         return dict(checks=continuity['checks'],token=token,choices=choices,
                     body=messages[-1]['content'],instruction=messages[0]['content'],continuation=merge,
                     protected=len(prepared[-1].get('protected_excerpts',[])),activeLessons=len(prepared[-1].get('author_style_habits',[])),
-                    model=route,models=model_options)
+                    model=route,models=model_options,timeScope=time_scope)
     if action=='acceptEdited':
         version = data.get('book_version')
         if type(version) is not int or version != current['book']['version']:
@@ -495,7 +577,7 @@ def handle(db, data, completion=None, *, route=None, model_options=None):
             if missing_locks(db,ident,previous_text,before):
                 raise BookError(409,'Черновик меняет защищённый фрагмент. Сначала снимите защиту, если это задумано.')
             keep = [line for line in lines(db,ident) if line in before]
-            applied = book_growth.active_rules(db,ident)
+            applied = [] if draft.get('memory_anchor') else book_growth.active_rules(db,ident)
             prepared=prepare_scene(current,draft,keep,omissions(data),applied)
             if route is not None:
                 if not route['allowed']:
@@ -525,18 +607,24 @@ def handle(db, data, completion=None, *, route=None, model_options=None):
         draft['generated'] = action=='generate' or bool(previous.get('generated'))
         if action!='generate' and previous.get('generation_id'):
             draft['generation_id']=previous['generation_id']
+            if previous.get('literary_model'):
+                draft['literary_model']=previous['literary_model']
             if previous.get('generated_prefix'):
                 draft['generated_prefix']=previous['generated_prefix']
         if action!='generate' and previous.get('text')==draft['text']:
             draft['plot_suggestions'] = previous.get('plot_suggestions',[])
             draft['aftermath'] = previous.get('aftermath','')
-            if previous.get('prompt')==draft['prompt'] and previous.get('pov')==draft['pov']:
+            if (previous.get('prompt')==draft['prompt'] and previous.get('pov')==draft['pov'] and
+                    previous.get('memory_anchor','')==draft.get('memory_anchor','')):
                 draft['context'] = previous.get('context')
-        draft['style_notes'] = scene_craft.repeated_phrases(draft['text'],current['parts'])
+        scoped,_=memory_time(current,draft.get('memory_anchor',''))
+        draft['style_notes'] = scene_craft.repeated_phrases(draft['text'],scoped['parts'])
         draft['review_notes'] = draft['warnings']
-        draft['warnings'] = conflicts(current['canon'],draft['facts']) + draft['review_notes']
+        draft['warnings'] = ([] if draft.get('memory_anchor') else conflicts(current['canon'],draft['facts'])) + draft['review_notes']
     if action=='acceptEdited' and not draft['text']:
         raise BookError(400,'Сначала напиши текст части.')
+    if action=='acceptEdited' and draft.get('memory_anchor') and draft['facts']:
+        raise BookError(409,'Воспоминание не меняет текущий канон. Убери факты перед принятием текста.')
     # An edited draft may create new warnings even if the old version was reviewed.
     # Save the new draft, but do not apply its facts until the new warnings are visible.
     needs_confirmation = action=='acceptEdited' and bool(draft['warnings'])
@@ -551,7 +639,7 @@ def handle(db, data, completion=None, *, route=None, model_options=None):
             draft['generation_id']=version+1
             if before and prepared[3]:
                 draft['generated_prefix']=len(before)+2
-            book_growth.record_generated(db,ident,version+1,generated_text,[row['id'] for row in applied])
+            book_growth.record_generated(db,ident,version+1,generated_text,[row['id'] for row in applied],model_id=model_id)
         elif editing and previous.get('generation_id'):
             prefix=previous.get('generated_prefix',0)
             old_text,new_text=previous['text'],draft['text']
@@ -561,14 +649,17 @@ def handle(db, data, completion=None, *, route=None, model_options=None):
             accepted = draft if action=='acceptEdited' else current['draft']
             if not accepted or not accepted['text']:
                 raise BookError(400,'Сначала сохраните черновик с текстом.')
+            if accepted.get('memory_anchor') and accepted['facts']:
+                raise BookError(409,'Воспоминание не меняет текущий канон. Убери факты перед принятием текста.')
             if accepted['warnings'] and data.get('confirm_conflicts') is not True:
                 raise BookError(409,'Посмотрите предупреждения канона и явно подтвердите принятие части.')
             part = db.execute('INSERT INTO novel_parts(novel,chapter,title,text,changes) VALUES(?,?,?,?,?)',
                               (ident,accepted['chapter'],accepted['title'],accepted['text'],
                                json.dumps(accepted['facts'],ensure_ascii=False))).lastrowid
-            db.execute('INSERT INTO novel_scene_style(part_id,tone,pov,aftermath) VALUES(?,?,?,?)',
+            db.execute('INSERT INTO novel_scene_style(part_id,tone,pov,aftermath,memory_anchor) VALUES(?,?,?,?,?)',
                        (part,accepted.get('tone',scene_craft.DEFAULT_TONE),accepted.get('pov',''),
-                        accepted.get('aftermath','')))
+                        '' if accepted.get('memory_anchor') else accepted.get('aftermath',''),
+                        accepted.get('memory_anchor','')))
             old_slots = db.execute('SELECT slot,label FROM novel_canon WHERE novel=?',(ident,)).fetchall()
             for label,value in accepted['facts'].items():
                 key = slot(label)

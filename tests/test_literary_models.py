@@ -63,6 +63,8 @@ class LiteraryProfiles(TestCase):
             revision=actual['draft']['revision']
             last=preview['token']
         self.assertEqual(model.call_count,3)
+        seen=self.request('bookGrowth',id=book)['models']
+        self.assertEqual({row['model_id']:row['generations'] for row in seen},{FREE:1,DEEP:1,QWEN:1})
 
     @patch('literary_models.rates',return_value=RATES)
     @patch('server.completion')

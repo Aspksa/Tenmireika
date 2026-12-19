@@ -379,7 +379,8 @@ class Handler(BaseHTTPRequestHandler):
                     if isinstance(data,dict) and str(data.get('action','')).startswith('editor'):
                         review = (lambda messages: completion(key,model,messages,max_tokens=2600)) if key else None
                         return self.json(200, book_editor.handle(db,data,review))
-                    return self.json(200, books.handle(db, data, write_scene, route=route, model_options=model_options))
+                    return self.json(200, books.handle(db, data, write_scene, route=route, model_options=model_options,
+                                                       model_id=selected_model if key else ''))
             if path == '/api/topics':
                 with closing(sqlite3.connect(self.server.database)) as db:
                     return self.json(200, update_topics(db, data))

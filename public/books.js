@@ -103,6 +103,46 @@ function sceneReferences(parent, refs, type) {
   }
   if (list.children.length) parent.append(list);
 }
+function sceneTimeLabel(scope) {
+  if (!scope?.label) return '';
+  const chapter=Number.isSafeInteger(scope.chapter) ? 'глава '+scope.chapter : '';
+  return [scope.label,chapter,scope.title].filter(Boolean).join(' · ');
+}
+function sceneMoreMemory(result,context) {
+  const groups=[
+    ['Ранние последствия',context.olderConsequences,row=>row.text],
+    ['Имена и свидетели',context.identities,row=>[row.owner,row.alias].filter(Boolean).join(' · ')+
+      (Array.isArray(row.witnesses) && row.witnesses.length ? ' · знают: '+row.witnesses.join(', ') : '')],
+    ['Сюжетные линии',context.storyThreads,row=>[row.title,row.text].filter(Boolean).join(' · ')]
+  ];
+  for (const [label,rows,describe] of groups) {
+    if (!Array.isArray(rows) || !rows.length) continue;
+    const details=element('details'), list=element('ul');
+    details.append(element('summary',label));
+    for (const row of rows.slice(0,12)) {
+      const item=element('li',describe(row));
+      sceneSource(item,row,'memory'); list.append(item);
+    }
+    details.append(list); result.append(details);
+  }
+  if (Array.isArray(context.factHistory) && context.factHistory.length) {
+    const details=element('details'), list=element('ul');
+    details.append(element('summary','История фактов'));
+    for (const row of context.factHistory.slice(0,12)) {
+      const item=element('li');
+      item.append(element('strong',row.key));
+      for (const [label,versions] of [['На выбранный момент',row.current ? [row.current] : []],
+        ['Прежняя запись',Array.isArray(row.previous) ? row.previous.slice(0,6) : []]]) {
+        for (const version of versions) {
+          const line=element('p',label+': '+version.value);
+          sceneSource(line,version,'memory'); item.append(line);
+        }
+      }
+      list.append(item);
+    }
+    details.append(list); result.append(details);
+  }
+}
 function sceneRenderMemory(context, proposed = '', generated = false) {
   const {result} = sceneNodes('memory');
   sceneState.context = context || null;
@@ -114,6 +154,8 @@ function sceneRenderMemory(context, proposed = '', generated = false) {
     const label = context.label || sceneLabels[context.intent] || 'Подобранный контекст';
     const chapter = Number.isSafeInteger(context.targetChapter) ? ' · глава '+context.targetChapter : '';
     result.append(element('p',label+chapter));
+    const timeLabel=sceneTimeLabel(context.timeScope);
+    if (timeLabel) result.append(element('p',timeLabel,'books-hint'));
     if (sceneState.question) result.append(element('p','Нужно уточнить: '+sceneState.question));
     if (context.recallFromEnding) result.append(element('p','Без нового события память подбирается по принятой концовке.'));
     if (context.recallLimited) result.append(element('p','Части длинного романа просмотрены выборочно.'));
@@ -140,7 +182,9 @@ function sceneRenderMemory(context, proposed = '', generated = false) {
       result.append(note);
       sceneSource(result,context.aftermath,'memory');
     }
-    if (!context.references?.length && !context.knowledge?.length &&
+    sceneMoreMemory(result,context);
+    if (!context.olderConsequences?.length && !context.identities?.length && !context.factHistory?.length &&
+        !context.storyThreads?.length && !context.references?.length && !context.knowledge?.length &&
         !context.world?.length && !context.relatedFacts?.length && !context.aftermath?.text && !sceneState.question) {
       result.append(element('p','Для этого указания не нашлось связанных записей.'));
     }
@@ -153,13 +197,13 @@ function sceneRenderMemory(context, proposed = '', generated = false) {
 $('booksScenePreview').onclick = async () => {
   if (booksBusy || !booksCurrent) return;
   const id = booksCurrent.book.id;
-  const {prompt,pov,text} = booksFormValue();
+  const {prompt,pov,text,memoryAnchor} = booksFormValue();
   sceneClear('memory');
   const attempt = sceneState.memory;
   const active = () => attempt===sceneState.memory && booksCurrent?.book.id===id;
   sceneStatus('memory','Подбираю память на этом компьютере…');
   try {
-    const response = await api('books',{action:'sceneContext',id,prompt,pov,text});
+    const response = await api('books',{action:'sceneContext',id,prompt,pov,text,memoryAnchor});
     if (active()) { sceneRenderMemory(response.context || response); booksSyncActions(); }
   } catch (error) {
     if (active()) sceneStatus('memory',error.message || 'Не удалось проверить память сцены.');
@@ -259,10 +303,10 @@ function booksRenderBrain() {
     parts:book.parts.map(({id,chapter,title})=>({id,chapter,title})),
     generation:book.draft?.generation_id,revision:book.draft?.revision,version:book.book.version,
     form:()=>{
-      const {prompt,pov,text}=booksFormValue();
+      const {prompt,pov,text,memoryAnchor}=booksFormValue();
       let facts={};
       try { facts=booksPayload().facts; } catch {}
-      return {prompt,pov,text,facts};
+      return {prompt,pov,text,facts,...(memoryAnchor ? {memoryAnchor} : {})};
     },
     api:(action,body={})=>{
       if (booksCurrent?.book.id!==id) return Promise.reject(new Error('Роман уже сменился.'));
@@ -375,11 +419,12 @@ async function refreshScenePlan(plan,initial=false) {
     plan.input.text.trim() ? 'Будет заменён только черновик. ' : '';
   const extra=(response.protected ? ' Защищённые строки включены.' : '')+
     (response.activeLessons ? ' Принятые стилистические уроки включены.' : '');
+  const timeLabel=sceneTimeLabel(response.timeScope);
   const model=response.model;
   $('bookSceneModelRate').textContent=model?.message || 'Тариф не подтверждён.';
   $('bookScenePaidRow').hidden=!model?.allowed || !model.paid;
   $('bookSceneSend').textContent=model?.paid ? 'Отправить платный запрос' : 'Отправить и написать';
-  $('bookSceneConsentStatus').textContent=model?.allowed ? (notice+extra).trim() :
+  $('bookSceneConsentStatus').textContent=model?.allowed ? (notice+extra+(timeLabel ? ' Время сцены: '+timeLabel+'.' : '')).trim() :
     'Генерация остановлена: выбери доступную модель. Автоматической замены нет.';
   syncSceneSend();
   const count=response.choices.filter(row=>row.selected).length;
@@ -479,7 +524,7 @@ function booksReport(message, error = false) {
 }
 function booksFormValue() {
   const values = {};
-  for (const name of ['chapter','title','prompt','text','facts','tone','pov']) {
+  for (const name of ['chapter','title','prompt','text','facts','tone','pov','memoryAnchor']) {
     values[name] = booksFields.namedItem(name)?.value ?? '';
   }
   values.tone = bookTone(values.tone);
@@ -629,7 +674,11 @@ function booksSyncActions() {
   $('booksConflicts').hidden = !needConfirmation;
   $('booksConfirm').disabled = booksBusy || dirty;
   if (dirty) $('booksConfirm').checked = false;
-  $('booksAccept').disabled = booksBusy || !prose ||
+  const historical=!!booksFields.namedItem('memoryAnchor')?.value;
+  const anchorConflict=historical && !!booksFields.namedItem('facts').value.trim();
+  $('booksAnchorHint').hidden=!historical;
+  $('booksAnchorConflict').hidden=!anchorConflict;
+  $('booksAccept').disabled = booksBusy || !prose || anchorConflict ||
     (!dirty && needConfirmation && !$('booksConfirm').checked);
   $('booksAccept').hidden = !prose;
   studioSync();
@@ -837,10 +886,29 @@ function booksShow(result) {
     +' · принято частей: '+partCount;
   try { localStorage.setItem('tenmireika.books.last',String(book.id)); } catch {}
   const previous = parts.at(-1);
+  const anchorField=booksFields.namedItem('memoryAnchor');
+  anchorField.replaceChildren();
+  const defaultAnchor=element('option','По ходу романа');
+  defaultAnchor.value=''; anchorField.append(defaultAnchor);
+  const anchorOptions=new Set(['']);
+  for (const part of parts) {
+    if (part.memory_anchor || !Number.isSafeInteger(part.id) || part.id<1) continue;
+    for (const [side,label] of [['before','До'],['after','После']]) {
+      const option=element('option',label+' · гл. '+part.chapter+' · '+(part.title || 'часть'));
+      option.value=side+':'+part.id; anchorOptions.add(option.value);
+      anchorField.append(option);
+    }
+  }
+  const memoryAnchor=draft?.memory_anchor || draft?.memoryAnchor || '';
+  if (!anchorOptions.has(memoryAnchor)) {
+    const missing=element('option','Сохранённая точка недоступна · выберите другую');
+    missing.value=memoryAnchor;
+    anchorField.append(missing);
+  }
   const values = {
     chapter:draft?.chapter ?? previous?.chapter ?? 1, title:draft?.title ?? '',
     prompt:draft?.prompt ?? '', text:draft?.text ?? '',
-    tone:bookTone(draft?.tone ?? previous?.tone), pov:draft?.pov ?? '',
+    tone:bookTone(draft?.tone ?? previous?.tone), pov:draft?.pov ?? '', memoryAnchor,
     facts:Object.entries(draft?.facts || {}).map(([key,value]) => key+': '+value).join('\n')
   };
   Object.entries(values).forEach(([name,value]) => booksFields.namedItem(name).value = value);
@@ -869,7 +937,7 @@ function booksShow(result) {
   if (activeTab) reader()?.restore(activeTab[0]);
 }
 function booksPayload() {
-  const {chapter,title,prompt,text,facts,tone,pov} = booksFormValue();
+  const {chapter,title,prompt,text,facts,tone,pov,memoryAnchor} = booksFormValue();
   const entries = new Map();
   for (const line of facts.split('\n')) {
     if (!line.trim()) continue;
@@ -882,7 +950,7 @@ function booksPayload() {
     entries.set(key,line.slice(colon+1).trim());
   }
   return {id:booksCurrent.book.id, chapter:Number(chapter), title,prompt,text,tone,pov:pov.trim(),
-          facts:Object.fromEntries(entries),revision:booksCurrent.draft?.revision};
+          facts:Object.fromEntries(entries),memoryAnchor,revision:booksCurrent.draft?.revision};
 }
 function focusNovelNode(node) {
   booksSwitchTab(node==='canon' ? 'booksTabCanon' : 'booksTabWrite');
@@ -1007,10 +1075,10 @@ $('booksEditText').onclick = () => {
 };
 booksEditor.oninput = event => {
   if (event?.target?.closest?.('#bookSceneConsent')) return;
-  if (event && !['chapter','title','prompt','text','facts','tone','pov'].includes(event.target?.name)) return;
+  if (event && !['chapter','title','prompt','text','facts','tone','pov','memoryAnchor'].includes(event.target?.name)) return;
   clearScenePlan();
   ringEvent(booksCurrent?.book.id,'reset');
-  if (!event || ['chapter','text','prompt','pov'].includes(event.target?.name)) sceneClear('memory');
+  if (!event || ['chapter','text','prompt','pov','memoryAnchor'].includes(event.target?.name)) sceneClear('memory');
   studioClearPreview();
   booksSaveError = '';
   booksSyncActions();
@@ -1078,7 +1146,8 @@ $('bookSceneSend').onclick = () => {
   });
 };
 $('booksAccept').onclick = () => {
-  if (booksBusy || !booksFields.namedItem('text').value.trim() || !booksValidate()) return;
+  if (booksBusy || (booksFields.namedItem('memoryAnchor')?.value && booksFields.namedItem('facts').value.trim()) ||
+      !booksFields.namedItem('text').value.trim() || !booksValidate()) return;
   const confirmedInitially = !booksDirty() && $('booksConfirm').checked;
   booksTask(async () => {
     await settleBookAutosave();

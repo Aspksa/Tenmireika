@@ -549,3 +549,12 @@
 #booksRoom #bookSceneProfile { min-width:0; max-width:100%; min-height:42px; padding:7px 9px; font:inherit; font-size:.84rem; }
 #booksRoom #bookScenePaidRow { min-height:38px; margin-top:1px; color:#f1d3a6; font-size:.8rem; }
 #bookSceneConsentStatus:empty { display:none; }
+.books-scene-result details > summary { cursor: pointer; margin-block: .4rem; }
+.books-scene-result details { border-top: 1px solid var(--book-line); }
+
+/* The exact request stays copyable, even with one long JSON line on a phone. */
+#bookSceneConsent :is(#bookScenePayload,#bookSceneInstruction) {
+  max-inline-size:100%; overflow:auto; white-space:pre-wrap;
+  overflow-wrap:anywhere; padding:10px; border-radius:6px; background:var(--book-control);
+  color:var(--book-ink); font-size:.77rem; line-height:1.55;
+}

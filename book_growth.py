@@ -29,7 +29,7 @@ def initialize(db):
     """Call as part of schema initialization, before handling user requests."""
     for sql in (
         """CREATE TABLE IF NOT EXISTS book_growth_generations (
-            novel TEXT NOT NULL, generation INTEGER NOT NULL, phrases TEXT NOT NULL,
+            novel TEXT NOT NULL, generation INTEGER NOT NULL, phrases TEXT NOT NULL, model_id TEXT NOT NULL DEFAULT '',
             PRIMARY KEY(novel,generation)
         )""",
         """CREATE TABLE IF NOT EXISTS book_growth_edits (
@@ -54,6 +54,9 @@ def initialize(db):
         )""",
     ):
         db.execute(sql)
+    if "model_id" not in {row[1] for row in db.execute("PRAGMA table_info(book_growth_generations)")}:
+        db.execute("ALTER TABLE book_growth_generations ADD COLUMN model_id TEXT NOT NULL DEFAULT ''")
+    db.execute("CREATE INDEX IF NOT EXISTS growth_generations_by_model ON book_growth_generations(novel,model_id,generation)")
 
 
 def _rule(phrase):
@@ -65,7 +68,7 @@ def active_rules(db, ident):
         "SELECT id,phrase FROM book_growth_lessons WHERE novel=? AND status='active' ORDER BY id", (ident,))]
 
 
-def record_generated(db, ident, generation, text, applied=()):
+def record_generated(db, ident, generation, text, applied=(), *, model_id=""):
     """Record a successfully saved generation and rules included in its prompt.
 
     Applications mean inclusion in the prompt, not proof the model obeyed.
@@ -73,8 +76,8 @@ def record_generated(db, ident, generation, text, applied=()):
     if type(generation) is not int or generation <= 0:
         raise GrowthError(400, 'Неизвестная версия генерации.')
     phrases = [phrase for phrase, pattern in _PATTERNS.items() if pattern.search(text)]
-    db.execute('INSERT INTO book_growth_generations VALUES (?,?,?)',
-               (ident, generation, json.dumps(phrases, ensure_ascii=False)))
+    db.execute('INSERT INTO book_growth_generations(novel,generation,phrases,model_id) VALUES (?,?,?,?)',
+               (ident, generation, json.dumps(phrases, ensure_ascii=False), model_id.strip() if isinstance(model_id, str) else ''))
     for lesson in set(applied):
         # The caller captured these IDs before generation; do not record a
         # different book's lesson even if IDs are accidentally mixed.
@@ -124,19 +127,29 @@ def feedback(db, ident, generation, rating):
     db.execute('''INSERT INTO book_growth_feedback VALUES (?,?,?)
                   ON CONFLICT(novel,generation) DO UPDATE SET rating=excluded.rating''',
                (ident, generation, rating))
+    model_id = db.execute('SELECT model_id FROM book_growth_generations WHERE novel=? AND generation=?',
+                          (ident, generation)).fetchone()[0]
+    if not model_id:
+        return
+    for phrase, examples in _rated_evidence(db, ident, model_id).items():
+        if examples:
+            db.execute("INSERT OR IGNORE INTO book_growth_lessons(novel,phrase) VALUES (?,?)", (ident, phrase))
+
+
+def _rated_evidence(db, ident, model_id):
     readings = [(gen,kind,set(json.loads(tags))) for gen,kind,tags in db.execute(
         'SELECT f.generation,f.rating,g.phrases FROM book_growth_feedback AS f '
         'JOIN book_growth_generations AS g ON g.novel=f.novel AND g.generation=f.generation '
-        'WHERE f.novel=? ORDER BY f.generation DESC LIMIT 80',(ident,))]
+        'WHERE f.novel=? AND g.model_id=? ORDER BY f.generation DESC LIMIT 80', (ident,model_id))]
+    evidence = {}
     for phrase in _PHRASES:
         bad=[gen for gen,kind,tags in readings if kind=='did_not_fit' and phrase in tags]
         good=[gen for gen,kind,tags in readings if kind=='better' and phrase not in tags]
         contrary=any(kind=='better' and phrase in tags for _,kind,tags in readings)
-        if contrary or len(bad)<2 or len(good)<2:
-            continue
-        db.execute("INSERT OR IGNORE INTO book_growth_lessons(novel,phrase) VALUES (?,?)",(ident,phrase))
-        db.executemany('INSERT OR IGNORE INTO book_growth_outcome_signals VALUES (?,?,?,?)',
-                       [(ident,phrase,x,'did_not_fit') for x in bad[:8]]+[(ident,phrase,x,'better') for x in good[:8]])
+        if not contrary and len(bad)>=2 and len(good)>=2:
+            evidence[phrase] = [dict(generation=gen, rating=rating, model_id=model_id)
+                                for rating, gens in (('did_not_fit',bad),('better',good)) for gen in gens[:8]]
+    return evidence
 
 
 def set_status(db, ident, lesson_id, status):
@@ -186,10 +199,10 @@ def _observed_comparison(db, ident, lesson, phrase, applications):
     # Anchor before the first actual inclusion, even if an author later
     # disables/re-enables the lesson or the application list is truncated.
     before = db.execute(
-        'SELECT g.phrases FROM book_growth_generations AS g WHERE g.novel=? AND g.generation < ('
+        "SELECT g.phrases FROM book_growth_generations AS g WHERE g.novel=? AND g.model_id='' AND g.generation < ("
         'SELECT min(a.generation) FROM book_growth_applications AS a '
         'JOIN book_growth_generations AS used ON used.novel=a.novel AND used.generation=a.generation '
-        'WHERE a.novel=? AND a.lesson=?) ORDER BY g.generation DESC LIMIT ?',
+        "WHERE a.novel=? AND a.lesson=? AND used.model_id='') ORDER BY g.generation DESC LIMIT ?",
         (ident, ident, lesson, _OBSERVED_WINDOW),
     ).fetchall()
     if len(before) < _OBSERVED_MIN:
@@ -200,24 +213,63 @@ def _observed_comparison(db, ident, lesson, phrase, applications):
     )
 
 
+def _model_outcome(db, ident, lesson, model_id):
+    cutoff = db.execute(
+        'SELECT min(a.generation) FROM book_growth_applications AS a '
+        'JOIN book_growth_generations AS g ON g.novel=a.novel AND g.generation=a.generation '
+        'WHERE a.novel=? AND a.lesson=? AND g.model_id=?', (ident,lesson,model_id)).fetchone()[0]
+    if cutoff is None:
+        return None
+
+    def summarize(rows):
+        counts = Counter(row[0] for row in rows)
+        return dict(better=counts['better'], did_not_fit=counts['did_not_fit'], total=sum(counts.values()))
+
+    baseline = summarize(db.execute(
+        'SELECT f.rating FROM book_growth_feedback AS f '
+        'JOIN book_growth_generations AS g ON g.novel=f.novel AND g.generation=f.generation '
+        'WHERE f.novel=? AND g.model_id=? AND f.generation<? ORDER BY f.generation DESC LIMIT ?',
+        (ident,model_id,cutoff,_OBSERVED_WINDOW)))
+    applied = summarize(db.execute(
+        'SELECT f.rating FROM book_growth_feedback AS f '
+        'JOIN book_growth_generations AS g ON g.novel=f.novel AND g.generation=f.generation '
+        'JOIN book_growth_applications AS a ON a.novel=f.novel AND a.generation=f.generation '
+        'WHERE f.novel=? AND g.model_id=? AND a.lesson=? ORDER BY f.generation DESC LIMIT ?',
+        (ident,model_id,lesson,_OBSERVED_WINDOW)))
+    return dict(model_id=model_id, baseline=baseline, with_lesson=applied,
+                comparable=min(baseline['total'], applied['total']) >= _OBSERVED_MIN)
+
+
 def state(db, ident):
+    models = [dict(model_id=model_id or None, generations=total, rated=rated)
+              for model_id,total,rated in db.execute(
+                  'SELECT g.model_id, count(*), count(f.rating) FROM book_growth_generations AS g '
+                  'LEFT JOIN book_growth_feedback AS f ON f.novel=g.novel AND f.generation=g.generation '
+                  'WHERE g.novel=? GROUP BY g.model_id ORDER BY g.model_id', (ident,))]
+    known = [row['model_id'] for row in models if row['model_id']]
+    evidence = [_rated_evidence(db, ident, model) for model in known]
     lessons = []
     for lesson, phrase, status in db.execute(
             'SELECT id,phrase,status FROM book_growth_lessons WHERE novel=? ORDER BY id DESC', (ident,)):
         sources = [dict(generation=row[0]) for row in db.execute(
             'SELECT generation FROM book_growth_edits WHERE novel=? AND phrase=? ORDER BY generation DESC LIMIT 20',
             (ident, phrase))]
-        applications = [dict(generation=gen,phrase_found=phrase in json.loads(tags)) for gen,tags in db.execute(
-            'SELECT a.generation,g.phrases FROM book_growth_applications AS a '
+        applications = [dict(generation=gen,phrase_found=phrase in json.loads(tags), **({'model_id': model_id} if model_id else {}))
+                        for gen,tags,model_id in db.execute(
+            'SELECT a.generation,g.phrases,g.model_id FROM book_growth_applications AS a '
             'JOIN book_growth_generations AS g ON a.novel=g.novel AND a.generation=g.generation '
             'WHERE a.novel=? AND a.lesson=? ORDER BY a.generation DESC LIMIT 20',(ident,lesson))]
-        outcome_sources=[dict(generation=gen,rating=rating) for gen,rating in db.execute(
-            'SELECT generation,rating FROM book_growth_outcome_signals WHERE novel=? AND phrase=? '
-            'ORDER BY generation DESC LIMIT 16',(ident,phrase))]
+        outcome_sources = sorted((row for group in evidence for row in group.get(phrase, [])),
+                                 key=lambda row: row['generation'], reverse=True)[:16]
         comparison = _comparison(phrase)
-        comparison['observed'] = _observed_comparison(db, ident, lesson, phrase, applications)
+        # Keep the older unlabelled-text statistic for API compatibility only.
+        # It is never compared to, or reported under, an identified model.
+        comparison['observed'] = _observed_comparison(db, ident, lesson, phrase,
+                                                       [row for row in applications if row.get('model_id') is None])
+        outcomes = [outcome for model in known if (outcome := _model_outcome(db, ident, lesson, model))]
         lessons.append(dict(id=lesson, status=status, rule=_rule(phrase), phrase=phrase, sources=sources,
-                            applications=applications, outcome_sources=outcome_sources, comparison=comparison))
+                            applications=applications, outcome_sources=outcome_sources, comparison=comparison,
+                            model_outcomes=outcomes))
     ratings = [dict(generation=generation, rating=rating) for generation, rating in db.execute(
         'SELECT generation,rating FROM book_growth_feedback WHERE novel=? ORDER BY generation DESC LIMIT 30', (ident,))]
-    return dict(lessons=lessons, feedback=ratings)
+    return dict(lessons=lessons, feedback=ratings, **({"models": models} if models else {}))

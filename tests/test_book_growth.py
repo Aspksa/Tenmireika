@@ -32,7 +32,7 @@ class BookGrowthTest(unittest.TestCase):
     def test_clear_outcome_pattern_proposes_but_does_not_activate(self):
         for generation,text,rating in [(1,GENERATED,'did_not_fit'),(2,GENERATED,'did_not_fit'),
                                        (3,EDITED,'better'),(4,EDITED,'better')]:
-            self.generated('a',generation,text)
+            growth.record_generated(self.db, 'a', generation, text, model_id='model-a')
             growth.feedback(self.db,'a',generation,rating)
         lesson,=growth.state(self.db,'a')['lessons']
         self.assertEqual(lesson['status'],'todo')

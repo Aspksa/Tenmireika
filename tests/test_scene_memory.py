@@ -153,4 +153,5 @@ class StoryMemoryScenarios(unittest.TestCase):
             db.execute("INSERT INTO novel_scene_style VALUES(1,'warm','Мира')")
             books.initialize(db)
             books.initialize(db)
-            self.assertEqual(db.execute('SELECT * FROM novel_scene_style').fetchone(),(1,'warm','Мира',''))
+            self.assertEqual(db.execute('SELECT part_id,tone,pov,aftermath,memory_anchor FROM novel_scene_style').fetchone(),
+                             (1,'warm','Мира','',''))

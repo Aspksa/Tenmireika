@@ -55,7 +55,7 @@ def _typed(key):
     return pieces, kind, norm(pieces[0])
 
 
-def _thread(key, value):
+def thread_event(key, value):
     pieces, _, marker = _typed(key)
     if len(pieces) != 2 or not pieces[1]:
         return None
@@ -99,7 +99,7 @@ def _prompt_asserts(prompt, owner, topic):
     return any(asserted.fullmatch(norm(clause)) for clause in re.split(r'[.!?\n;]+', prompt))
 
 
-def inspect(current, slot, before=None, after=False, prompt=None, facts=None):
+def inspect(current, slot, before=None, after=False, prompt=None, facts=None, *, timeline_fixed=False):
     """Review the chosen book's accepted insertion order, not a fictional calendar.
 
     Without a selected scene the snapshot is immediately before the next scene,
@@ -132,7 +132,7 @@ def inspect(current, slot, before=None, after=False, prompt=None, facts=None):
             if relation:
                 track, row = relation
                 relations.setdefault(track, []).append(dict(row, source=source))
-            plot = _thread(key, value)
+            plot = thread_event(key, value)
             if plot:
                 action, label = plot
                 thread = norm(label)
@@ -151,7 +151,7 @@ def inspect(current, slot, before=None, after=False, prompt=None, facts=None):
     draft = current.get('draft') or {}
     proposed = draft.get('facts', {}) if facts is None else facts
     cue = draft.get('prompt', '') if prompt is None else prompt
-    timeline_unclear=bool(_TIMELINE_UNCLEAR.search(cue))
+    timeline_unclear=not timeline_fixed and bool(_TIMELINE_UNCLEAR.search(cue))
     if not timeline_unclear:
         for key, value in proposed.items():
             pieces, kind, _ = _typed(key)
