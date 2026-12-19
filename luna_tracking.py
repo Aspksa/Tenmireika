@@ -7,6 +7,9 @@ MSK = timezone(timedelta(hours=3))
 HOURS = (1, 6, 24, 72)
 WINDOW = 30 * 60
 DAY = 86400
+REACH_SOURCES = ('reach_subscribers', 'reach_viral', 'reach_ads')
+SAMPLE_METRICS = ('members','reach','views','likes','comments','reposts') + REACH_SOURCES
+SAMPLE_COLUMNS = ','.join(SAMPLE_METRICS)
 
 
 def initialize(db):
@@ -25,6 +28,11 @@ def initialize(db):
             PRIMARY KEY(gid,pid,observed), UNIQUE(gid,pid,checkpoint));
         CREATE INDEX IF NOT EXISTS luna_sample_age ON luna_samples(gid,observed);
     ''')
+    # Old databases keep all historical samples; absent source breakdowns stay NULL.
+    columns = {row[1] for row in db.execute('PRAGMA table_info(luna_samples)')}
+    for name in REACH_SOURCES:
+        if name not in columns:
+            db.execute(f'ALTER TABLE luna_samples ADD COLUMN {name} INTEGER')
 
 
 def forget(db, gid):
@@ -74,12 +82,29 @@ def record(db, gid, kind, rows, now):
                        (gid,pid,published,now,json.dumps(details,ensure_ascii=False)))
             age = now-published
             checkpoint = next((h for h in HOURS if 0 <= age-h*3600 < WINDOW), None)
-            if checkpoint and db.execute('SELECT 1 FROM luna_samples WHERE gid=? AND pid=? AND checkpoint=?',
-                                         (gid,pid,checkpoint)).fetchone():
-                checkpoint = None
-            db.execute('INSERT OR IGNORE INTO luna_samples VALUES(?,?,?,?,?,?,?,?,?,?)',
-                       (gid,pid,now,checkpoint,wall.get('members'),post.get('reach'),post.get('views'),
-                        post.get('likes'),post.get('comments'),post.get('reposts')))
+            values = (wall.get('members'),) + tuple(post.get(k) for k in SAMPLE_METRICS[1:])
+            if checkpoint:
+                old = db.execute(f'SELECT observed,{SAMPLE_COLUMNS} FROM luna_samples '
+                                 'WHERE gid=? AND pid=? AND checkpoint=?',(gid,pid,checkpoint)).fetchone()
+                if old:
+                    known = {i for i, v in enumerate(old[1:]) if v is not None}
+                    incoming = {i for i, v in enumerate(values) if v is not None}
+                    # Keep one coherent observation. Only promote a strictly more complete
+                    # later sample inside the window; never overwrite a known zero with NULL.
+                    if now > old[0] and known < incoming:
+                        db.execute('UPDATE luna_samples SET checkpoint=NULL '
+                                   'WHERE gid=? AND pid=? AND observed=?',(gid,pid,old[0]))
+                    else:
+                        checkpoint = None
+            db.execute(f'INSERT OR IGNORE INTO luna_samples '
+                       f'(gid,pid,observed,checkpoint,{SAMPLE_COLUMNS}) VALUES ({",".join("?" for _ in range(4+len(values)))})',
+                       (gid,pid,now,checkpoint,*values))
+            # The same timestamp can already exist as a non-checkpoint observation.
+            if checkpoint is not None:
+                db.execute(f'UPDATE luna_samples SET checkpoint=?,'
+                           + ','.join(f'{name}=?' for name in SAMPLE_METRICS)
+                           + ' WHERE gid=? AND pid=? AND observed=? AND checkpoint IS NULL',
+                           (checkpoint,*values,gid,pid,now))
         db.execute('DELETE FROM luna_samples WHERE gid=? AND checkpoint IS NULL AND observed<?',
                    (gid, now-7*DAY))
         db.execute('DELETE FROM luna_samples WHERE gid=? AND observed<?', (gid, now-365*DAY))
@@ -94,12 +119,14 @@ def measurements(db, gid, now):
     recent = {}
     daily = []
     rows = db.execute('''SELECT p.pid,p.published,p.details,s.observed,s.checkpoint,s.members,
-                                s.reach,s.views,s.likes,s.comments,s.reposts
+                                s.reach,s.views,s.likes,s.comments,s.reposts,
+                                s.reach_subscribers,s.reach_viral,s.reach_ads
                          FROM luna_posts p LEFT JOIN luna_samples s
                          ON s.gid=p.gid AND s.pid=p.pid AND s.checkpoint IS NOT NULL
                          WHERE p.gid=? AND p.published BETWEEN ? AND ?
                          ORDER BY p.published DESC,p.pid DESC,s.observed''', (gid,now-365*DAY,now))
-    for pid, published, details, stamp, hour, members, reach, views, likes, comments, reposts in rows:
+    for (pid, published, details, stamp, hour, members, reach, views, likes, comments, reposts,
+         subscribers, viral, ads) in rows:
         if len(recent) < 15:
             recent.setdefault(pid,dict(id=pid,published=published,points={}))
         if hour is None or stamp > now:
@@ -110,9 +137,10 @@ def measurements(db, gid, now):
         per_reach = round(100*actions/reach,3) if reach and actions is not None else None
         if pid in recent:
             recent[pid]['points'][hour] = dict(age=(stamp-published)//60,views=views,reach=reach,
-                                               er=er,perReach=per_reach)
+                                               er=er,perReach=per_reach,reach_subscribers=subscribers,
+                                               reach_viral=viral,reach_ads=ads)
         if hour == 24:
-            daily.append(dict(json.loads(details),id=pid,er=er))
+            daily.append(dict(json.loads(details),id=pid,er=er,reach_ads=ads))
     return dict(counts=counts,recent=list(recent.values())), daily[::-1]
 
 

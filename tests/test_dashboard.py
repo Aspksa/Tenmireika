@@ -28,7 +28,9 @@ def dashboard_vk(method, key, **params):
              'reposts': {'count': 1}, 'attachments': [{'type': 'video' if i % 2 else 'photo'}]}
             for i in range(1, 16)]}
     if method == 'stats.getPostReach':
-        return [{'post_id': 2, 'reach_total': 111}]
+        return [{'post_id': 2, 'reach_total': 111, 'reach_subscribers': 67,
+                 'reach_viral': 44, 'reach_ads': 0},
+                {'post_id': 3, 'reach_total_count': 55, 'reach_ads': 40}]
     if method == 'wall.getComments':
         return {'items': [{'text': 'Спасибо private-comment'}, {'text': 'не нравится'}]}
     if method == 'users.get':
@@ -106,6 +108,13 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(wall['tone'],{'positive':3,'negative':3})
         self.assertEqual(wall['posts'][1]['reach'],111)
         self.assertIsNone(wall['posts'][0]['reach'])
+        self.assertEqual(wall['posts'][1]['reach_subscribers'],67)
+        self.assertEqual(wall['posts'][1]['reach_viral'],44)
+        self.assertEqual(wall['posts'][1]['reach_ads'],0)
+        self.assertEqual(wall['posts'][2]['reach'],55)
+        self.assertEqual(wall['posts'][2]['reach_ads'],40)
+        self.assertIsNone(wall['posts'][2]['reach_viral'])
+        self.assertIsNone(wall['posts'][0]['reach_ads'])
         self.assertAlmostEqual(wall['posts'][0]['er'],100*34/501,places=3)
         self.assertEqual(len(wall['posts']),15)
         self.assertGreater(self.vk.handle({'action':'compare'})['groups'][0]['er'],0)
@@ -114,6 +123,9 @@ class DashboardTests(unittest.TestCase):
             for file in book.namelist():
                 ElementTree.fromstring(book.read(file))
             self.assertNotIn(b'<f>',book.read('xl/worksheets/sheet1.xml'))
+            sheet = book.read('xl/worksheets/sheet3.xml').decode()
+            self.assertIn('Рекламный охват',sheet)
+            self.assertIn('Вирусный охват',sheet)
         for secret in ('private-comment','private-name','private-text','personal-secret','1.1.1990'):
             self.assertNotIn(secret,json.dumps(report))
             for file in self.path.parent.iterdir():

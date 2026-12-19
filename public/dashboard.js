@@ -266,12 +266,12 @@ function drawWall(wall) {
     root.append(element('p',first.er === last.er ? 'У всех измеренных постов одинаковый ER.' :
       'Максимальный ER — №'+first.id+' ('+percent(first.er)+'). Минимальный — №'+last.id+' ('+percent(last.er)+').'));
   }
-  root.append(table(['Пост','Дата МСК','Формат','Охват','Просмотры','Лайки','Комм.','Репосты','ER'], ranked.map(p=>{
+  root.append(table(['Пост','Дата МСК','Формат','Охват','Подписчики','Вирусный','Рекламный','Просмотры','Лайки','Комм.','Репосты','ER'], ranked.map(p=>{
     const link = element('a','№'+p.id);
     link.href = 'https://vk.com/wall-'+groupId+'_'+p.id;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    return [link,vkDate(p.day)+' '+(p.time || p.hour+':00'),p.format,...['reach','views','likes','comments','reposts'].map(k=>vkNumber(p[k])),percent(p.er)];
+    return [link,vkDate(p.day)+' '+(p.time || p.hour+':00'),p.format,...['reach','reach_subscribers','reach_viral','reach_ads','views','likes','comments','reposts'].map(k=>vkNumber(p[k])),percent(p.er)];
   })));
   root.append(element('h4','Эффективность по времени выхода'),
     element('p','Яркость показывает средний ER. Серые ячейки — посты без ER. Пустые — нет постов.'),

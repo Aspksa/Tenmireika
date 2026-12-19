@@ -23,8 +23,8 @@ def sheets(group, report):
     wall = report['wall']
     yield 'Посты', [
         ['Дата замера', wall.get('day'), 'Участники', wall.get('members')],
-        ['ID','Дата','Час МСК','Формат','Охват','Просмотры','Лайки','Комментарии','Репосты','ER, %','Темы'],
-        *[[r.get(k) for k in ('id','day','hour','format','reach','views','likes','comments','reposts','er')]
+        ['ID','Дата','Час МСК','Формат','Охват','Охват подписчиков','Вирусный охват','Рекламный охват','Просмотры','Лайки','Комментарии','Репосты','ER, %','Темы'],
+        *[[r.get(k) for k in ('id','day','hour','format','reach','reach_subscribers','reach_viral','reach_ads','views','likes','comments','reposts','er')]
           + [', '.join(r['topics'])] for r in wall.get('posts', [])],
         [], ['Позитивные','Негативные','Без явной оценки'],
         [wall.get('tone', {}).get(k) for k in ('positive','negative','mixed')]]

@@ -138,11 +138,12 @@ def build(db,gid,today,report,sizes,kind):
                                         actual=round(actual[-1],2), error=round(abs(actual[-1]-p['estimate']),2)))
                     break
     measurements, comparable = luna_tracking.measurements(db,gid,int(time.time()))
-    tests = [lab.experiment(comparable,k) for k in ('emoji','hashtags')]
+    organic = [post for post in comparable if post['reach_ads'] == 0]
+    tests = [lab.experiment(organic,k) for k in ('emoji','hashtags')]
     earlier = db.execute('SELECT payload FROM lab_runs WHERE gid=? AND day<? ORDER BY day DESC LIMIT 1',
                          (gid,today.isoformat())).fetchone()
     prior_run = json.loads(earlier[0]) if earlier else {}
-    if 'measurements' in prior_run:
+    if prior_run.get('organicOnly'):
         for current in tests:
             for prior in prior_run['tests']:
                 if current['feature']!=prior['feature'] or not prior['signal']:
@@ -160,7 +161,7 @@ def build(db,gid,today,report,sizes,kind):
     tone = report['wall'].get('tone',{})
     state = dict(day=today.isoformat(), features=features, audience=lab.audience_changes(report['samples']),
                  tone=tone, wallDay=report['wall'].get('day'), peers=peers, tests=tests, models=models,
-                 changes=changes, checked=checked, rates=rates, gaps=gaps,measurements=measurements,
+                 changes=changes, checked=checked, rates=rates, gaps=gaps,measurements=measurements,organicOnly=True,
                  trialCount=len(completed), wins=sum(t['actual']>t['baseline'] for t in completed),
                  plan=lab.plan(report,features,peers,models,tests))
     db.execute('INSERT OR REPLACE INTO lab_runs VALUES(?,?,?,?)',

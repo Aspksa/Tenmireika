@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import luna
+import luna_tracking
 import vk_insights
 from luna_worker import Worker
 from project_settings import protect_secret, read_secret, write_private
@@ -122,10 +123,14 @@ def wall_sample(key, gid, members, cancelled=None):
                            post_ids=','.join(str(p['id']) for p in posts))
         if not isinstance(reach, list):
             raise VKError()
-        by_id = {r['post_id']: r.get('reach_total', r.get('reach_total_count'))
-                 for r in reach if isinstance(r, dict) and type(r.get('post_id')) is int}
+        by_id = {r['post_id']: r for r in reach
+                 if isinstance(r, dict) and type(r.get('post_id')) is int}
         for post in posts:
-            post['reach'] = vk_insights.number(by_id.get(post['id']))
+            row = by_id.get(post['id'], {})
+            total = vk_insights.number(row.get('reach_total'))
+            post['reach'] = total if total is not None else vk_insights.number(row.get('reach_total_count'))
+            for field in luna_tracking.REACH_SOURCES:
+                post[field] = vk_insights.number(row.get(field))
     except VKError:
         warnings.append('Охваты постов недоступны. Проверьте право на статистику.')
     tone = Counter()

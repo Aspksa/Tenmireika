@@ -82,7 +82,7 @@ function showContent(run) {
   if (run.measurements) {
     const {counts,recent} = run.measurements;
     const ages = [1,6,24,72];
-    const block = labBlock('Первые трое суток','Первый замер в течение 30 минут после каждого срока. '+
+    const block = labBlock('Первые трое суток','Замеры в течение 30 минут после срока; более полный замер может заменить первый. '+
       'Число замеров за год по возрасту поста — '+ages.map(h=>h+' ч · '+counts[h]).join(', ')+'.');
     if (recent.length) {
       block.append(element('p','Последние отслеживаемые посты. В ячейках — просмотры и фактический возраст в минутах. '+
@@ -94,6 +94,16 @@ function showContent(run) {
           return point ? vkNumber(point.views)+' · '+point.age+' мин' : '—';
         }),vkNumber(daily?.er),vkNumber(daily?.perReach)];
       })));
+      const daily = recent.filter(post=>post.points[24]);
+      if (daily.length) {
+        const reach = labBlock('Первые 24 часа · охват','Охват по данным ВК. «Нет данных» не означает ноль. '+
+          'Вирусный охват не показывает отдельно попадания в рекомендации.');
+        const value = n=>n==null ? 'Нет данных' : vkNumber(n);
+        reach.append(table(['Пост','Всего','Подписчики','Вирусный','Рекламный'],daily.map(post=>{
+          const p = post.points[24];
+          return ['№ '+post.id,...[p.reach,p.reach_subscribers,p.reach_viral,p.reach_ads].map(value)];
+        })));
+      }
     } else block.append(element('p','Первые замеры появятся после загрузки свежих публикаций.'));
   }
   const f = run.features;
@@ -122,7 +132,8 @@ function showContent(run) {
 }
 function showExperiments(run) {
   labBlock('Проверка гипотез','Пары постов одной темы, формата и времени суток в пределах 30 дней. '+
-    (run.measurements ? 'Сравниваем ER в возрасте от 24 до 24,5 часа.' : 'Архивный расчёт без учёта возраста.')+
+    (run.organicOnly ? 'Сравниваем ER в возрасте от 24 до 24,5 часа. Только посты, у которых рекламный охват явно равен нулю.' :
+      run.measurements ? 'Архивный расчёт: рекламный охват не учитывался.' : 'Архивный расчёт без учёта возраста.')+
     ' Без случайного распределения нельзя доказать причинность.');
   for (const t of run.tests) {
     const box = labBlock(traits[t.feature]+' и вовлечённость',
