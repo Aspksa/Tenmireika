@@ -510,8 +510,10 @@
     content.append(controls);
     if (stale) content.append(el('p','Указание изменилось; показана предыдущая карта.','brain-hint'));
     if (graph) mapGraph(graph.data);
-    else if (autoload && !pending && !error && !characterRequest) loadGraph();
     renderTimeline();
+    // loadGraph() synchronously renders the pending state before awaiting.
+    // Finish this frame first, or its trailing timeline gets appended twice.
+    if (!graph && autoload && !pending && !error && !characterRequest) loadGraph();
   }
   function renderMemory() {
     const data=memory?.data || view.context;

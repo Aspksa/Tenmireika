@@ -29,7 +29,7 @@ def check(page, url):
     memory.get_by_role('button',name='Проверить память').click()
     expect(memory.locator('#booksSceneResult')).to_contain_text('по принятой концовке')
     expect(memory.locator('#booksSceneResult')).to_contain_text(prose)
-    expect(memory.locator('#booksSceneResult')).not_to_contain_text(tail)
+    expect(memory.locator('#booksSceneResult')).to_contain_text(tail)
     page.click('#booksGenerate')
     page.click('#bookSceneChoices > summary')
     check_box=page.locator('#bookSceneSourceList li').filter(has_text=prose).get_by_role('checkbox')

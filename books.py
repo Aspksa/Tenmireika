@@ -145,7 +145,7 @@ _BARE_SCENE_COMMAND = re.compile(
     r'(?:дальше|продолжи|продолжай|следующая сцена|следующая часть|перепиши|переделай|исправь)[.!?… ]*')
 
 
-def scene_context(current, prompt, pov, text):
+def scene_context(current, prompt, pov, text, *, include_ending=False):
     memory = scene_memory.gather(current,prompt,pov,text)
     bare=not prompt.strip() or bool(_BARE_SCENE_COMMAND.fullmatch(scene_memory.norm(prompt)))
     last = current['parts'][-1] if current['parts'] else None
@@ -158,7 +158,7 @@ def scene_context(current, prompt, pov, text):
     else:
         cue = ' '.join(filter(None,(prompt,pov)))
     graph = book_graph.inspect(current,prompt,pov,text)
-    memory['references'],limited=book_rag.recall(current,cue,graph)
+    memory['references'],limited=book_rag.recall(current,cue,graph,include_ending=include_ending)
     memory['recallLimited']=limited
     memory['recallFromEnding']=bool(bare and last)
     return memory
@@ -352,7 +352,7 @@ def handle(db, data, completion=None):
         if action=='bookGraph':
             draft = dict(previous,prompt=cue[0],pov=cue[1],text=cue[2])
             return book_graph.inspect(dict(current,draft=draft),*cue,full=data.get('full') is True)
-        return scene_context(current,*cue)
+        return scene_context(current,*cue,include_ending=True)
     if action=='bookSearch':
         query=field(data,'query',500,required=True)
         graph=book_graph.inspect(current,prompt=query,full=True)

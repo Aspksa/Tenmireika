@@ -461,12 +461,19 @@
   </dialog>
   <dialog id="booksRoom" aria-labelledby="booksRoomTitle">
     <div class="books-head">
-      <div>
-        <p class="books-kicker">Tenmireika · Литературный движок</p>
-        <h2 id="booksRoomTitle">Книги</h2>
+      <div class="books-brand">
+        <span class="books-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.15">
+            <path d="M16 24c-3-3-6.5-4-10-4V9c3.5 0 7 1 10 4 3-3 6.5-4 10-4v11c-3.5 0-7 1-10 4Zm0-11v11M12 5h8"/>
+          </svg>
+        </span>
+        <div><p class="books-kicker">Tenmireika · Литературный движок</p><h2 id="booksRoomTitle">Книги</h2></div>
       </div>
       <div class="novel-map-controls">
-        <button id="booksShowMap" type="button" title="На карту, не закрывая роман" class="books-action">На карту</button>
+        <button id="booksShowMap" type="button" title="На карту, не закрывая роман" class="books-action">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+          <span>На карту</span>
+        </button>
         <button id="booksClose" type="button" data-icon="close" aria-label="Закрыть книги"></button>
       </div>
     </div>
@@ -486,10 +493,16 @@
           </form>
         </details>
       </aside>
-      <div id="booksWelcome" class="books-welcome">Выберите роман на полке или создайте новый. У каждой книги свой черновик и канон.</div>
+      <div id="booksWelcome" class="books-welcome">
+        <strong>Место для новой истории</strong>
+        <p>Открой роман на полке или создай новый. У каждой книги свои главы, черновик и канон.</p>
+      </div>
       <section id="booksWorkspace" aria-labelledby="booksTitle" hidden>
         <div class="books-title-row">
-          <h3 id="booksTitle"></h3>
+          <div class="books-title-copy">
+            <span class="books-title-kicker" aria-hidden="true">Рукопись</span>
+            <h3 id="booksTitle"></h3>
+          </div>
           <p id="booksProgress" class="books-progress"></p>
         </div>
         <div class="books-desk">
@@ -547,14 +560,16 @@
             </div>
             <section id="booksWriting" role="tabpanel" aria-labelledby="booksTabWrite">
               <form id="booksEditor">
-                <label id="booksPromptLabel">Что дальше?
-                  <textarea name="prompt" maxlength="4000" rows="2" placeholder="Например: утром королева зовёт дочь на разговор."></textarea>
-                </label>
-                <div class="books-actions books-first-actions">
-                  <button type="button" id="booksGenerate" class="books-action books-primary">Написать часть</button>
-                  <button type="button" id="booksManual" class="books-action">Писать вручную</button>
+                <div class="books-composer">
+                  <label id="booksPromptLabel">Что дальше?
+                    <textarea name="prompt" maxlength="4000" rows="2" placeholder="Например: утром королева зовёт дочь на разговор."></textarea>
+                  </label>
+                  <p id="booksCloudHint" class="books-hint"></p>
+                  <div class="books-actions books-first-actions">
+                    <button type="button" id="booksGenerate" class="books-action books-primary">Написать часть</button>
+                    <button type="button" id="booksManual" class="books-action">Писать вручную</button>
+                  </div>
                 </div>
-                <p id="booksCloudHint" class="books-hint"></p>
                 <section id="bookSceneConsent" class="studio-preview" aria-labelledby="bookSceneConsentTitle" hidden>
                   <h4 id="bookSceneConsentTitle">Перед отправкой в Cloud.ru</h4>
                   <p id="bookSceneConsentStatus" class="books-hint" role="status"></p>

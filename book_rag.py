@@ -207,7 +207,7 @@ def rank(current, cue, graph=None, limit=4, *, spread=False, report=None):
     return [ref for _,ref in sorted(result.values(),key=lambda x:(x[0],x[1]['partId']),reverse=True)[:limit]]
 
 
-def recall(current, cue, graph=None, limit=4):
+def recall(current, cue, graph=None, limit=4, *, include_ending=False):
     """Prepare a few explainable sources for the next scene, not an answer."""
     scan={}
     rows=rank(current,cue,graph,limit=limit*4,spread=True,report=scan)
@@ -221,7 +221,7 @@ def recall(current, cue, graph=None, limit=4):
         quote=row['quote']
         if not quote or quote in seen:
             continue
-        if row['partId']==last.get('id') and row['kind']=='memory' and quote in tail:
+        if not include_ending and row['partId']==last.get('id') and row['kind']=='memory' and quote in tail:
             continue  # This is already a separately selectable source.
         if row['match']=='indirect':
             shared=keys & scene_memory.words(quote).keys()
