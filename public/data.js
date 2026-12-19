@@ -22,6 +22,7 @@ const sections = [
   name, color, topics: topics.split('|'), learned: [], related: [a,b], idea, index
 }));
 
+const booksSection = sections.find(s => s.name === 'Книги');
 const vkSection = sections.find(s => s.name === 'ВК');
 const personalitySection = sections.find(s => s.name === 'Личность');
 const icons = {

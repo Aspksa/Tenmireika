@@ -1,0 +1,56 @@
+#openBooks { color: #b6e4ff; white-space: nowrap; padding-inline: 8px }
+#booksRoom { --paper: #f3e7d6; --book-muted: #a7b5c5; --book-line: #2e3c4f;
+  width: min(1120px, calc(100vw - 28px)); max-width: none; max-height: calc(100dvh - 28px);
+  overflow: auto; padding: clamp(16px, 3vw, 36px);
+  background: radial-gradient(ellipse at 86% 0, #172b3b 0, transparent 38%), #0c141f;
+  color: #e8eef5; overscroll-behavior: contain }
+.books-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px }
+.books-head h2, #booksTitle { color: var(--paper); font: 500 clamp(26px,4vw,47px) Georgia, serif; overflow-wrap: anywhere }
+.books-kicker { color: #91cdec; font-size: 11px; text-transform: uppercase; letter-spacing: .14em; margin-bottom: 5px }
+.books-layout { display: grid; grid-template-columns: minmax(170px, .7fr) minmax(0, 2fr); gap: clamp(18px, 4vw, 44px) }
+.books-shelf { padding: .3em 18px .3em 0; border-right: 1px solid var(--book-line); min-width: 0 }
+.books-shelf h3 { font-size: 14px; margin-bottom: 12px }
+#booksList { display: grid; gap: 6px; margin-bottom: 18px }
+#booksList button { width: 100%; justify-content: flex-start; padding: 9px 10px; height: auto; min-height: 38px; text-align: left; overflow-wrap: anywhere }
+#booksList [aria-current=true] { background: #193442; color: #b9f1fb }
+#booksRoom summary { cursor: pointer; color: #a9ddf7; padding: 8px 0 }
+#booksCreate { display: grid; gap: 11px; margin-top: 9px }
+#booksRoom label { display: grid; gap: 5px; font-size: 13px; font-weight: 600 }
+#booksRoom input:not([type=checkbox]), #booksRoom textarea { display: block; width: 100%; min-width: 0;
+  background: #0a1119; border: 1px solid var(--book-line); padding: 10px; border-radius: 9px; font-size: 15px; font-weight: 400 }
+#booksRoom textarea { resize: vertical; min-height: 65px }
+#booksEditor textarea[name=text] { padding: clamp(10px,2.4vw,26px); font: 17px/1.58 Georgia, serif; color: var(--paper) }
+#booksPremise { color: var(--book-muted); white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 18px }
+#booksEditor { display: grid; gap: 14px; margin-top: 13px }
+.books-fields { display: grid; grid-template-columns: 90px minmax(0,1fr); gap: 12px }
+.books-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.books-action { height: auto; padding: 9px 11px; min-height: 40px; border: 1px solid #38536a; color: #c9e6f4 }
+.books-primary { background: #193e43; border-color: #3a736e; color: #bcffeb }
+#booksRoom button:disabled { opacity: .46; cursor: default }
+#booksStatus, #booksError, #booksCloudHint, .books-draft-state, #booksFacts p { font-size: 13px; color: var(--book-muted); overflow-wrap: anywhere }
+#booksStatus, #booksError { margin: 8px 0; min-height: 16px }
+#booksError, #booksConflicts { color: #ffcdaf }
+#booksConflicts { border: 1px solid #7d5842; border-radius: 10px; padding: 11px 15px; overflow-wrap: anywhere }
+#booksConflicts h4 { margin: 0 }
+#booksRoom .books-check { display: flex; align-items: center; gap: 9px }
+#booksRoom input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--mint); flex: none }
+.books-welcome, #booksOffline { color: var(--book-muted); padding: 22px 0 }
+.books-records { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 22px; border-top: 1px solid var(--book-line); margin-top: 22px; padding-top: 18px }
+.books-records h4 { margin: 0 0 10px; color: var(--paper) }
+.books-records dl { margin: 0; font-size: 14px; overflow-wrap: anywhere }
+.books-records dt { color: #b5d8e9; margin: 8px 0 2px; font-weight: 600 }
+.books-records dd { margin: 0 0 8px; white-space: pre-wrap }
+.books-records small { display: block; color: var(--book-muted); margin: 4px 0 9px }
+.books-part { white-space: pre-wrap; overflow-wrap: anywhere; padding: 9px 0; color: var(--paper); font: 16px/1.55 Georgia, serif }
+@media (max-width: 740px) {
+  #booksRoom { width: calc(100vw - 12px); max-height: calc(100dvh - 12px) }
+  .books-layout { display: block }
+  .books-shelf { border-right: 0; border-bottom: 1px solid var(--book-line); padding: 6px 0 13px; margin-bottom: 17px }
+  #booksList { grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); max-height: 145px; overflow: auto; padding: 2px }
+  .books-actions > button { flex: 1 1 130px }
+}
+@media (max-width: 550px), (min-width: 921px) and (max-width: 1170px) {
+  #openBooks { padding: 0 }
+  #openBooks span { display: none }
+  .books-records { grid-template-columns: 1fr }
+}

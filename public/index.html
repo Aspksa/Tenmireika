@@ -16,6 +16,8 @@
   <script defer src="dashboard.js"></script>
   <script defer src="vk.js"></script>
   <script defer src="lab.js"></script>
+  <script defer src="books.js"></script>
+  <link rel="stylesheet" href="books.css">
   <link rel="stylesheet" href="lab.css">
   <link rel="stylesheet" href="vk.css">
 </head>
@@ -77,6 +79,7 @@
         <span class="divider"></span><span class="map-title">Карта знаний</span>
         <div class="space"></div>
         <button class="mobile" id="vkOrbit" aria-label="Группы ВК">ВК</button>
+        <button id="openBooks" type="button" aria-haspopup="dialog" title="Книги"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5c-2.6-2-5.8-2.4-9-1v14c3.2-1.4 6.4-1 9 1 2.6-2 5.8-2.4 9-1V4c-3.2-1.4-6.4-1-9 1v14"/></svg><span>Книги</span></button>
         <button id="search" data-icon="search" aria-label="Поиск по карте"></button>
         <button id="settings" data-icon="settings" aria-label="Настройки проекта"></button>
         <button id="expand" data-icon="expand" aria-label="Развернуть карту"></button>
@@ -421,6 +424,72 @@
     <div id="compareSummary"></div>
     <div id="compareRows"></div>
     <p>Прирост за 7 суток и сумма охватов за 7 полных дней. ER — среднее по последней выборке постов. Дата под ER указывает на свежесть выборки. Суммы по группам могут включать одного человека несколько раз.</p>
+  </dialog>
+  <dialog id="booksRoom" aria-labelledby="booksRoomTitle">
+    <div class="books-head">
+      <div>
+        <p class="books-kicker">Tenmireika · Литературный движок</p>
+        <h2 id="booksRoomTitle">Книги</h2>
+      </div>
+      <button id="booksClose" type="button" data-icon="close" aria-label="Закрыть книги"></button>
+    </div>
+    <p id="booksStatus" role="status" aria-live="polite"></p>
+    <p id="booksError" role="alert" hidden></p>
+    <div id="booksOffline" hidden>Запустите Tenmireika через <strong>Tenmireika.bat</strong>. Полка, черновики и канон хранятся на локальном сервере, а не в демоверсии страницы.</div>
+    <div class="books-layout" id="booksLayout" hidden>
+      <aside class="books-shelf" aria-labelledby="booksShelfTitle">
+        <h3 id="booksShelfTitle">Полка романов</h3>
+        <div id="booksList"></div>
+        <details id="booksNew">
+          <summary>＋ Новый роман</summary>
+          <form id="booksCreate">
+            <label>Название<input name="title" maxlength="120" required></label>
+            <label>Замысел или вводные<textarea name="premise" maxlength="4000" rows="3"></textarea></label>
+            <button type="submit" class="books-action">Создать</button>
+          </form>
+        </details>
+      </aside>
+      <div id="booksWelcome" class="books-welcome">Выберите роман на полке или создайте новый. У каждой книги свой черновик и канон.</div>
+      <section id="booksWorkspace" aria-labelledby="booksTitle" hidden>
+        <h3 id="booksTitle"></h3>
+        <p id="booksPremise"></p>
+        <form id="booksEditor">
+          <div class="books-fields">
+            <label>Глава<input name="chapter" type="number" min="1" max="9999" required></label>
+            <label>Название части<input name="title" maxlength="120" placeholder="Например, Утро во дворце"></label>
+          </div>
+          <label>Что должно произойти<textarea name="prompt" maxlength="4000" rows="3" placeholder="Например: после свадьбы Демокрит собирает первых учеников. Или просто: дальше."></textarea></label>
+          <label>Рукопись · черновик<textarea name="text" maxlength="60000" rows="10" placeholder="Напишите сцену сами или подготовьте черновик через Cloud.ru."></textarea></label>
+          <details id="booksFacts">
+            <summary>Факты для канона</summary>
+            <label>Один факт на строку<textarea name="facts" rows="5" spellcheck="false" placeholder="Семейное положение Антона: женат на Сэйрэйке&#10;Обещание Демокрита: обучить местных инженеров"></textarea></label>
+            <p>Формат: «что: значение». Факты попадут в канон только после принятия части.</p>
+          </details>
+          <div id="booksConflicts" hidden>
+            <h4>Проверьте изменения канона</h4>
+            <ul id="booksWarnings"></ul>
+            <label class="books-check"><input id="booksConfirm" type="checkbox"> Принимаю перечисленные изменения канона</label>
+          </div>
+          <p id="booksDraftState" class="books-draft-state"></p>
+          <div class="books-actions">
+            <button type="submit" class="books-action">Сохранить черновик</button>
+            <button type="button" id="booksGenerate" class="books-action">Написать через Cloud.ru</button>
+            <button type="button" id="booksAccept" class="books-action books-primary" disabled>Принять часть</button>
+          </div>
+          <p id="booksCloudHint">Ручное редактирование не отправляет рукопись в облако.</p>
+        </form>
+        <div class="books-records">
+          <section aria-labelledby="booksPartsTitle">
+            <h4 id="booksPartsTitle">Принятые части</h4>
+            <div id="booksParts"></div>
+          </section>
+          <section aria-labelledby="booksCanonTitle">
+            <h4 id="booksCanonTitle">Подтверждённый канон</h4>
+            <dl id="booksCanon"></dl>
+          </section>
+        </div>
+      </section>
+    </div>
   </dialog>
   <div id="toast" role="status" hidden></div>
 </body>

@@ -288,12 +288,12 @@ function choose(section) {
   selected = section;
   $('selection').hidden = !section;
   $('view').classList.toggle('selected', !!section);
-  $('configureSection').lastChild.textContent = section === vkSection ? 'Группы' : 'Настроить';
-  $('configureSection').hidden = section !== personalitySection && section !== vkSection;
+  $('configureSection').lastChild.textContent = section === booksSection ? 'Открыть книги' : section === vkSection ? 'Группы' : 'Настроить';
+  $('configureSection').hidden = section !== personalitySection && section !== vkSection && section !== booksSection;
   $('sectionInfo').querySelector('span').textContent = section?.name || '';
   $('sectionInfo').style.color = section?.color || '';
   $('sectionInfo').title = 'Посмотреть темы и связи';
-  $('configureSection').ariaLabel = section === vkSection ? 'Группы ВК' : 'Настроить личность';
+  $('configureSection').ariaLabel = section === booksSection ? 'Открыть книги' : section === vkSection ? 'Группы ВК' : 'Настроить личность';
   $('scope').querySelector('span').textContent = section?.name || 'Вся карта';
   clearHover();
   render();
@@ -374,7 +374,11 @@ canvas.onpointermove = e => {
 canvas.onpointerleave = clearHover;
 canvas.onpointerup = e => {
   if (!drag || !e.isPrimary) return;
-  if (!drag.moved) choose(hit(e.offsetX,e.offsetY)?.section || null);
+  if (!drag.moved) {
+    const section = hit(e.offsetX,e.offsetY)?.section || null;
+    choose(section);
+    if (section === booksSection) openBooksRoom();
+  }
   drag = null;
   clearHover();
 };

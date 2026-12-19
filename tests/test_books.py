@@ -1,0 +1,105 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from server import create_server
+
+
+class BookWorkshop(unittest.TestCase):
+    def setUp(self):
+        dir = TemporaryDirectory()
+        self.addCleanup(dir.cleanup)
+        self.db = Path(dir.name) / 'workshop.sqlite3'
+        self.process = None
+        self.addCleanup(self.stop)
+        self.start()
+
+    def start(self):
+        self.process = create_server(0,self.db,'test-only-cloud-key')
+        self.url = f'http://127.0.0.1:{self.process.server_port}'
+        self.thread = Thread(target=self.process.serve_forever)
+        self.thread.start()
+
+    def stop(self):
+        if self.process:
+            self.process.shutdown()
+            self.thread.join()
+            self.process.server_close()
+            self.process = None
+
+    def request(self, action, status=200, origin=None, **data):
+        req = Request(self.url+'/api/books', data=json.dumps(dict(action=action,**data)).encode(),
+                      headers={'Origin': origin or self.url, 'Content-Type':'application/json'})
+        try:
+            response = urlopen(req, timeout=5)
+        except HTTPError as error:
+            response = error
+        with response:
+            result = json.load(response)
+            self.assertEqual(response.status,status,result)
+            return result
+
+    def test_shelf_editor_canon_and_restart(self):
+        a = self.request('create',title='Сэйрэйка',premise='Лесная столица')['book']['id']
+        b = self.request('create',title='Миюна')['book']['id']
+        self.assertEqual(len(self.request('list')['books']),2)
+        draft = self.request('save',id=a,chapter=1,title='Пир',text='Антон вошёл.',
+                             facts={'Антон — статус':'женат'})
+        self.assertFalse(draft['parts'])
+        self.assertFalse(draft['canon'])
+        rev = draft['draft']['revision']
+        self.stop()
+        self.start()
+        self.assertEqual(self.request('get',id=a)['draft']['revision'],rev)
+        result = self.request('accept',id=a,revision=rev)
+        part = result['parts'][0]
+        self.assertEqual(part['text'],'Антон вошёл.')
+        self.assertEqual(result['canon']['Антон — статус'],dict(value='женат',part_id=part['id']))
+        self.assertFalse(self.request('get',id=b)['canon'])
+        self.request('accept',id=a,revision=rev,status=409)
+        modified = self.request('save',id=a,chapter=2,text='Они развелись.',
+                                facts={'антон — статус':'разведён'})
+        self.assertIn('женат',modified['draft']['warnings'][0])
+        self.request('accept',id=a,revision=modified['draft']['revision'],status=409)
+        final = self.request('accept',id=a,revision=modified['draft']['revision'],confirm_conflicts=True)
+        self.assertEqual(len(final['parts']),2)
+        self.assertEqual(final['parts'][0]['changes'],{'Антон — статус':'женат'})
+        self.assertEqual(list(final['canon'].values())[0]['value'],'разведён')
+
+    @patch('server.completion')
+    def test_generation_only_after_consent_and_same_book(self, model):
+        a=self.request('create',title='Первая')['book']['id']
+        b=self.request('create',title='Другая рукопись')['book']['id']
+        for ident, text in [(a,'Лиса смотрела на фонарь.'),(b,'ТЕКСТ-ДРУГОЙ-ИСТОРИИ')]:
+            draft=self.request('save',id=ident,chapter=1,text=text)['draft']
+            self.request('accept',id=ident,revision=draft['revision'])
+        self.request('generate',id=a,prompt='дальше',status=400)
+        self.request('generate',id=a,prompt='дальше',cloud=True,origin='http://example.org',status=403)
+        model.assert_not_called()
+        model.return_value=json.dumps({'title':'Следующая часть','text':'Она зажгла огонь.',
+                                       'facts':{'Лиса — обещание':'вернуться на рассвете'}})
+        draft=self.request('generate',id=a,prompt='дальше',cloud=True)['draft']
+        self.assertEqual(draft['text'],'Она зажгла огонь.')
+        context=model.call_args.args[2][-1]['content']
+        self.assertIn('дальше',context)
+        self.assertIn('фонарь',context)
+        self.assertNotIn('ТЕКСТ-ДРУГОЙ-ИСТОРИИ',context)
+        self.assertNotIn('Другая рукопись',context)
+        self.assertFalse(self.request('get',id=a)['canon'])
+        model.return_value='Не JSON.'
+        self.request('generate',id=a,prompt='дальше',revision=draft['revision'],cloud=True,status=502)
+        self.assertEqual(self.request('get',id=a)['draft'],draft)
+
+    def test_stale_tab_cannot_overwrite_and_invalid_facts_do_not_save(self):
+        a=self.request('create',title='Роман')['book']['id']
+        self.request('save',id=a,text='Сцена.',facts={'Сёмин':'А','семин':'Б'},status=400)
+        first=self.request('save',id=a,text='Сначала.')['draft']
+        second=self.request('save',id=a,text='Затем.',revision=first['revision'])['draft']
+        self.request('save',id=a,text='Потерянная версия.',revision=first['revision'],status=409)
+        self.assertEqual(self.request('get',id=a)['draft'],second)
+        self.assertEqual(self.request('get',id='0'*32,status=404)['error'],'Роман не найден.')

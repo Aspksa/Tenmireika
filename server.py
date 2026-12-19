@@ -16,6 +16,8 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
+import books
+
 from project_settings import ProjectSettings, valid_model
 from vk_community import Community, VKError
 from vk_export import workbook
@@ -34,8 +36,9 @@ ASSETS = {
     'logo.svg': 'image/svg+xml',
     'style.css': 'text/css; charset=utf-8',
     'lab.css': 'text/css; charset=utf-8',
+    'books.css': 'text/css; charset=utf-8',
     'vk.css': 'text/css; charset=utf-8',
-    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'knowledge', 'chat', 'settings', 'vk', 'dashboard', 'manager', 'lab')},
+    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'knowledge', 'chat', 'settings', 'vk', 'dashboard', 'manager', 'lab', 'books')},
 }
 
 
@@ -70,6 +73,7 @@ def initialize(path):
                 title TEXT NOT NULL
             );
         """)
+        books.initialize(db)
         if 'sender' not in {row[1] for row in db.execute('PRAGMA table_info(turns)')}:
             db.execute("ALTER TABLE turns ADD COLUMN sender TEXT NOT NULL DEFAULT 'Tenmireika'")
 
@@ -339,14 +343,19 @@ class Handler(BaseHTTPRequestHandler):
                     })
             if path == '/api/models':
                 return self.json(200, {'models': chat_models()})
-        if self.command == 'POST' and path in ('/api/turn', '/api/topics', '/api/settings', '/api/persona', '/api/vk'):
+        if self.command == 'POST' and path in ('/api/turn', '/api/topics', '/api/settings', '/api/persona', '/api/vk', '/api/books'):
             if (self.headers.get('Origin') != 'http://' + host or
                     self.headers.get_content_type() != 'application/json'):
                 raise ClientError(403, 'Запрос отклонён.')
             length = int(self.headers.get('Content-Length', 0))
-            if not 0 < length <= (1300000 if path == '/api/turn' else 100000):
+            if not 0 < length <= (1300000 if path == '/api/turn' else 500000 if path == '/api/books' else 100000):
                 raise ClientError(413, 'Слишком большой запрос.')
             data = json.loads(self.rfile.read(length))
+            if path == '/api/books':
+                key, model = self.server.settings.snapshot()
+                write_scene = (lambda messages: completion(key,model,messages,max_tokens=5500)) if key else None
+                with closing(sqlite3.connect(self.server.database)) as db:
+                    return self.json(200, books.handle(db, data, write_scene))
             if path == '/api/topics':
                 with closing(sqlite3.connect(self.server.database)) as db:
                     return self.json(200, update_topics(db, data))
@@ -380,7 +389,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_request(self):
         try:
             self.dispatch()
-        except ClientError as error:
+        except (ClientError, books.BookError) as error:
             self.json(error.status, {'error': str(error)})
         except (ValueError, RecursionError):
             self.json(400, {'error': 'Неверный формат сообщения.'})

@@ -162,10 +162,11 @@ function openList(title, placeholder, fill, emptyText = 'Ничего не на�
   dialog.showModal();
   filter.focus();
 }
-function selectResult(section) {
+function selectResult(section, openBook = false) {
   home();
   choose(section);
   dialog.close();
+  if (openBook && section === booksSection) openBooksRoom();
 }
 function browse(search) {
   openList(search ? 'Поиск по карте' : 'Контекст чата', 'Найти раздел или тему', term => {
@@ -182,7 +183,7 @@ function browse(search) {
     }
     for (const {section, name} of matches.sort((a,b) => a.rank - b.rank)) {
       const title = name === section.name ? name : name + ' · ' + section.name;
-      $('results').append(buttonFor(title, () => selectResult(section), section));
+      $('results').append(buttonFor(title, () => selectResult(section, search), section));
     }
   });
 }

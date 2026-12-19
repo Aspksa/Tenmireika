@@ -125,7 +125,7 @@ async function saveSettings(remove) {
 }
 
 $('settings').onclick = $('mode').onclick = () => openSettings();
-$('configureSection').onclick = () => openSettings(selected === vkSection ? 'vk' : 'persona');
+$('configureSection').onclick = () => selected === booksSection ? openBooksRoom() : openSettings(selected === vkSection ? 'vk' : 'persona');
 for (const tab of tabs) tab.onclick = () => showPanel(tab.dataset.panel);
 $('closePrefs').onclick = () => { if (!saving) prefs.close(); };
 prefs.oncancel = event => { if (saving) event.preventDefault(); };
