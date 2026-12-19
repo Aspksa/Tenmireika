@@ -1,0 +1,69 @@
+#novelOrbit {
+  --novel-gold: #f5cf82;
+  --novel-ink: #e8ebf3;
+  --novel-muted: #a7b5c6;
+  position: absolute;
+  z-index: 1;
+  bottom: 69px;
+  inset-inline: max(10px, var(--pad));
+  width: min(390px, calc(100% - 2 * max(10px, var(--pad))));
+  margin-inline: auto;
+  border: 1px solid #736044;
+  border-radius: 12px;
+  background: linear-gradient(125deg,#151b26f7,#0b1520f8);
+  box-shadow: 0 10px 24px #02070c9c;
+}
+#novelOrbit[data-open=false] { width: max-content; max-width: calc(100% - 20px) }
+.novel-orbit-top { display: flex; align-items: center; gap: 7px; padding: 3px 9px 3px 5px }
+#novelOrbitToggle { height: 33px; min-width: 0; gap: 5px; flex: none; padding: 0 5px; color: var(--novel-gold); font-size: 12px }
+#novelOrbitToggle svg { width: 14px; height: 14px }
+#novelOrbitToggle svg.novel-orbit-chevron { width: 11px; height: 11px }
+#novelOrbitToggle[aria-expanded=true] .novel-orbit-chevron { transform: rotate(180deg) }
+#novelOrbitTitle { font-size: 12px; color: var(--novel-ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#novelOrbitBody { padding: 2px 8px 8px }
+.novel-orbit-nodes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px }
+.novel-orbit-nodes button { min-width: 0; gap: 5px; justify-content: flex-start; padding-inline: 8px 3px; height: 31px; border: 1px solid #353d49; font-size: 12px }
+.novel-orbit-nodes button i { flex: 0 0 6px; height: 6px; border-radius: 50%; background: #7a8799 }
+.novel-orbit-nodes button[data-current=true] { border-color: #b38a4d; background: #d3a75c17; color: #ffe5ad }
+.novel-orbit-nodes button[data-current=true] i { background: var(--novel-gold); box-shadow: 0 0 9px #f8c56d9c }
+#novelOrbit[data-kind=generating] button[data-current=true] i { animation: novelOrbitWaiting 1.15s ease-in-out infinite alternate }
+@keyframes novelOrbitWaiting { from { opacity: .53 } to { opacity: 1; box-shadow: 0 0 13px #ffe0a6 } }
+#novelOrbitStatus { margin: 6px 2px 0; color: var(--novel-muted); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere }
+#novelOrbit[data-kind=conflict] #novelOrbitStatus, #novelOrbit[data-kind=error] #novelOrbitStatus { color: #ffcd8b }
+#novelOrbit[data-kind=conflict] button[data-current=true], #novelOrbit[data-kind=error] button[data-current=true] {
+  border-color: #ca883f; color: #ffcd8b; background: #c97b3318;
+}
+.novel-orbit-ray { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; overflow: visible }
+.novel-orbit-ray path { fill: none; stroke: #ffd78b; stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 0 5px #ffb638) }
+.novel-orbit-ray .novel-orbit-glow { stroke: #ffc96c; opacity: .19; stroke-width: 7 }
+.novel-orbit-ray circle { fill: #fff3c8; filter: drop-shadow(0 0 7px #ffb537) }
+#novelCapture { min-width: 32px; height: 31px; gap: 4px; padding: 0 5px; color: #e2bc78; border: 1px solid #a279403d; border-radius: 16px }
+#novelCapture svg { width: 15px; height: 15px }
+#novelCapture span { display: none; font-size: 11px; white-space: nowrap }
+#novelCapture:disabled { opacity: .45; cursor: default }
+#composer:has(#novelCapture) #scope { max-width: calc(100% - 112px) }
+@media (min-width: 1730px) {
+  #composer:has(#novelCapture) #scope { max-width: 46% }
+  #novelCapture span { display: inline }
+}
+@media (max-width: 920px) {
+  #novelOrbit { bottom: max(57px, calc(57px + env(safe-area-inset-bottom))) }
+}
+@media (max-height: 390px) {
+  #novelOrbit { bottom: 55px }
+  .novel-orbit-nodes button { height: 27px }
+}
+@media (prefers-reduced-motion: reduce) {
+  #novelOrbit[data-kind=generating] button[data-current=true] i { animation: none }
+}
+.novel-orbit-ray-alert path { stroke: #f0ad5d; filter: drop-shadow(0 0 5px #d98440) }
+.novel-orbit-ray-alert circle { fill: #ffd293; filter: drop-shadow(0 0 5px #cf7634) }
+.novel-map-controls { display: flex; flex: none; align-items: center; gap: 5px }
+#booksShowMap { white-space: nowrap; padding-inline: 8px; font-size: 12px }
+.novel-capture-dialog select { display: block; width: 100%; margin-block: 8px 13px; padding: 9px;
+  min-height: 38px; border: 1px solid #536276; border-radius: 8px; font: inherit; color: #e8ebf3; background: #111a26 }
+.novel-capture-dialog [role=status], .novel-capture-dialog [role=alert] { margin-block: 9px; color: #ffcd8b; overflow-wrap: anywhere }
+@media (max-width: 380px) {
+  #booksShowMap { padding-inline: 5px }
+  .novel-map-controls { gap: 3px }
+}

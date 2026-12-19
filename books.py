@@ -153,7 +153,7 @@ def handle(db, data, completion=None):
             db.execute('INSERT INTO novels(id,title,premise) VALUES(?,?,?)',
                        (ident,field(data,'title',120,required=True),field(data,'premise',4000)))
         return state(db,ident)
-    if action not in ('get','save','generate','accept'):
+    if action not in ('get','save','generate','accept','capture'):
         raise BookError(400,'Неизвестная команда для романа.')
     ident = field(data,'id',32,required=True)
     current = state(db,ident)
@@ -161,6 +161,15 @@ def handle(db, data, completion=None):
         return current
     ensure_revision(current,data.get('revision'))
     draft = None
+    if action=='capture':
+        # Capture adds an author's note, never rewrites an existing scene or its canon.
+        note = field(data,'note',4000,required=True)
+        existing = current['draft']
+        draft = dict(existing) if existing else draft_fields({},current)
+        joined = '\n\n'.join(filter(None,(draft['prompt'],note)))
+        if len(joined)>4000:
+            raise BookError(400,'В задумке уже много текста. Откройте черновик и освободите место перед добавлением.')
+        draft['prompt'] = joined
     if action in ('save','generate'):
         from book_editor import lines, missing_locks
         draft = draft_fields(data,current)

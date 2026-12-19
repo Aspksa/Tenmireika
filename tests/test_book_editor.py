@@ -8,6 +8,7 @@ from book_rubrics import MODES
 
 class EditorHTTPTests(test_books.BookWorkshop):
     # Reuse the server fixture, not the base suite's test cases.
+    test_capture_is_local_and_preserves_book_draft = None
     test_shelf_editor_canon_and_restart = None
     test_generation_only_after_consent_and_same_book = None
     test_stale_tab_cannot_overwrite_and_invalid_facts_do_not_save = None

@@ -38,8 +38,9 @@ ASSETS = {
     'style.css': 'text/css; charset=utf-8',
     'lab.css': 'text/css; charset=utf-8',
     'books.css': 'text/css; charset=utf-8',
+    'novel-orbit.css': 'text/css; charset=utf-8',
     'vk.css': 'text/css; charset=utf-8',
-    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'knowledge', 'chat', 'settings', 'vk', 'dashboard', 'manager', 'lab', 'books')},
+    **{f'{name}.js': 'text/javascript; charset=utf-8' for name in ('data', 'graph', 'knowledge', 'chat', 'settings', 'vk', 'dashboard', 'manager', 'lab', 'books', 'novel-orbit')},
 }
 
 

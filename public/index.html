@@ -17,6 +17,8 @@
   <script defer src="vk.js"></script>
   <script defer src="lab.js"></script>
   <script defer src="books.js"></script>
+  <script defer src="novel-orbit.js"></script>
+  <link rel="stylesheet" href="novel-orbit.css">
   <link rel="stylesheet" href="books.css">
   <link rel="stylesheet" href="lab.css">
   <link rel="stylesheet" href="vk.css">
@@ -94,6 +96,25 @@
           <button id="configureSection" data-icon="settings" hidden>Настроить</button>
           <button id="clear" data-icon="close" aria-label="Снять выделение"></button>
         </div>
+        <section id="novelOrbit" aria-label="Маршрут романа" hidden>
+          <div class="novel-orbit-top">
+            <button type="button" id="novelOrbitToggle" aria-expanded="false" aria-controls="novelOrbitBody"
+                    title="Развернуть или свернуть маршрут романа">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5c-2.6-2-5.8-2.4-9-1v14c3.2-1.4 6.4-1 9 1 2.6-2 5.8-2.4 9-1V4c-3.2-1.4-6.4-1-9 1v14"/></svg>
+              <span>Маршрут романа</span>
+              <svg class="novel-orbit-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <span id="novelOrbitTitle" aria-label="Активный роман"></span>
+          </div>
+          <div id="novelOrbitBody" hidden>
+            <div class="novel-orbit-nodes" aria-label="Этапы работы">
+              <button type="button" data-novel-node="draft" title="Открыть черновик"><i aria-hidden="true"></i>Черновик</button>
+              <button type="button" data-novel-node="engine" title="Открыть литературный движок"><i aria-hidden="true"></i>Движок</button>
+              <button type="button" data-novel-node="canon" title="Открыть канон"><i aria-hidden="true"></i>Канон</button>
+            </div>
+            <p id="novelOrbitStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+          </div>
+        </section>
         <div class="status"><i></i><span id="total"></span><span class="dot">·</span><span id="count"></span></div>
         <div class="zoom">
           <div class="group">
@@ -142,6 +163,10 @@
             <input type="file" id="file" accept=".txt,.md,.csv,.json,text/plain" hidden>
             <button type="button" id="attach" data-icon="clip" aria-label="Прикрепить текстовый файл"></button>
             <button type="button" id="scope" data-icon="globe"><span>Вся карта</span><span data-icon="down"></span></button>
+            <button type="button" id="novelCapture" aria-label="В черновик романа" title="В черновик романа" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 19.5h18M5 15.5l12-12 3.5 3.5-12 12H5zM14.5 6l3.5 3.5"/></svg>
+              <span>В черновик романа</span>
+            </button>
             <div class="space"></div>
             <button type="submit" id="send" data-icon="up" aria-label="Отправить"></button>
           </div>
@@ -431,7 +456,10 @@
         <p class="books-kicker">Tenmireika · Литературный движок</p>
         <h2 id="booksRoomTitle">Книги</h2>
       </div>
-      <button id="booksClose" type="button" data-icon="close" aria-label="Закрыть книги"></button>
+      <div class="novel-map-controls">
+        <button id="booksShowMap" type="button" title="На карту, не закрывая роман" class="books-action">На карту</button>
+        <button id="booksClose" type="button" data-icon="close" aria-label="Закрыть книги"></button>
+      </div>
     </div>
     <p id="booksStatus" role="status" aria-live="polite"></p>
     <p id="booksError" role="alert" hidden></p>

@@ -44,6 +44,31 @@ class BookWorkshop(unittest.TestCase):
             self.assertEqual(response.status,status,result)
             return result
 
+    @patch('server.completion')
+    def test_capture_is_local_and_preserves_book_draft(self, model):
+        first = self.request('create',title='Мать и дочь')['book']['id']
+        second = self.request('create',title='Другая история')['book']['id']
+        original = self.request('capture',id=first,note='Королева-мать — 25 хвостов.')
+        self.assertEqual(original['draft']['prompt'],'Королева-мать — 25 хвостов.')
+        self.assertFalse(original['canon'])
+        self.assertFalse(original['parts'])
+        self.assertFalse(self.request('get',id=second)['draft'])
+        draft = self.request('save',id=first,chapter=1,title='Встреча',text='Дочь остановилась.',
+                             facts={'дочь — хвосты':'20'},revision=original['draft']['revision'])['draft']
+        self.request('capture',id=first,note='Повтор старого запроса.',revision=original['draft']['revision'],status=409)
+        saved = self.request('capture',id=first,note='Дочь — 20 хвостов.',revision=draft['revision'])
+        self.assertEqual(saved['draft']['prompt'],'Королева-мать — 25 хвостов.\n\nДочь — 20 хвостов.')
+        for key in ('text','facts','chapter','title','warnings'):
+            self.assertEqual(saved['draft'][key],draft[key])
+        self.assertFalse(saved['canon'])
+        self.request('capture',id=first,note='ё'*4000,revision=saved['draft']['revision'],status=400)
+        self.request('capture',id=first,note=' ',revision=saved['draft']['revision'],status=400)
+        self.assertEqual(self.request('get',id=first)['draft'],saved['draft'])
+        self.stop()
+        self.start()
+        self.assertEqual(self.request('get',id=first)['draft'],saved['draft'])
+        model.assert_not_called()
+
     def test_shelf_editor_canon_and_restart(self):
         a = self.request('create',title='Сэйрэйка',premise='Лесная столица')['book']['id']
         b = self.request('create',title='Миюна')['book']['id']

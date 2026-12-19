@@ -49,6 +49,7 @@ function setBusy(value) {
   for (const id of ['settings','mode','new','history','send','discuss','configureSection','query','attach','remove','readWithAI']) {
     $(id).disabled = value;
   }
+  if ($('novelCapture')) $('novelCapture').disabled = value || !serverMode;
   document.querySelectorAll('#suggestions button').forEach(button => button.disabled = value);
 }
 async function api(path, body) {

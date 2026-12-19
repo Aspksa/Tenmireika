@@ -2,6 +2,13 @@ const booksRoom = $('booksRoom');
 const booksEditor = $('booksEditor');
 const booksFields = booksEditor.elements;
 let booksShelf = [], booksCurrent = null, booksSaved = '', booksBusy = false;
+let novelGenerationId = null;
+function novelRoute(kind,result,message,extra={}) {
+  if (!result?.book?.id) return;
+  document.dispatchEvent(new CustomEvent('novel-route',{detail:{
+    kind,id:result.book.id,title:result.book.title,message,...extra
+  }}));
+}
 
 function booksReport(message, error = false) {
   $('booksStatus').textContent = error ? '' : message;
@@ -24,6 +31,7 @@ function booksCanLeave() {
 function booksSyncActions() {
   const dirty = booksDirty();
   $('booksClose').disabled = booksBusy;
+  if ($('booksShowMap')) $('booksShowMap').disabled = booksBusy && !novelGenerationId;
   booksEditor.querySelectorAll('button, input, textarea').forEach(item => item.disabled = booksBusy);
   $('booksCreate').querySelectorAll('button, input, textarea').forEach(item => item.disabled = booksBusy);
   $('booksList').querySelectorAll('button').forEach(item => item.disabled = booksBusy);
@@ -79,7 +87,10 @@ function booksShow(result) {
   const {book,parts,draft,canon} = result;
   const wasSameBook = booksCurrent?.book.id === book.id;
   booksCurrent = result;
-  if (!wasSameBook) studioReset();
+  if (!wasSameBook) {
+    studioReset();
+    novelRoute('select',result,draft ? 'Черновик сохранён на ПК.' : 'Роман открыт.');
+  }
   else studioClearPreview();
   $('booksWorkspace').hidden = false;
   $('booksWelcome').hidden = true;
@@ -137,40 +148,53 @@ function booksPayload() {
   return {id:booksCurrent.book.id, chapter:Number(chapter), title,prompt,text,
           facts:Object.fromEntries(entries),revision:booksCurrent.draft?.revision};
 }
-async function openBooksRoom() {
-  if (booksRoom.open) return;
+function focusNovelNode(node) {
+  const panel = node==='canon' ? $('booksCanonTitle') :
+    node==='engine' ? $('booksGenerate') : booksFields.namedItem('prompt');
+  if (node==='canon') panel.tabIndex = -1;
+  panel.scrollIntoView({block:'center'});
+  panel.focus({preventScroll:true});
+}
+async function openBooksRoom(preferredId=null,node=null) {
+  // Existing keyboard/button handlers pass an Event; only our route passes an ID.
+  if (typeof preferredId !== 'string') preferredId = null;
+  if (booksBusy && preferredId && booksCurrent?.book.id !== preferredId) return;
+  if (booksRoom.open) {
+    if (node && preferredId===booksCurrent?.book.id) focusNovelNode(node);
+    return;
+  }
   booksRoom.showModal();
   $('booksError').hidden = true;
   $('booksStatus').textContent = '';
   $('booksLayout').hidden = !serverMode;
   $('booksOffline').hidden = serverMode;
-  if (!serverMode) return;
+  if (!serverMode || booksBusy) return;
   await booksTask(async () => {
     ({books:booksShelf} = await api('books',{action:'list'}));
-    if (booksCurrent) {
-      // Re-read the server's copy rather than resurrecting edits the user discarded.
-      if (booksShelf.some(book=>book.id === booksCurrent.book.id)) {
-        booksShow(await api('books',{action:'get',id:booksCurrent.book.id}));
-      } else {
-        booksCurrent = null;
-      }
-    } else {
-      let last;
-      try { last = localStorage.getItem('tenmireika.books.last'); } catch {}
-      const book = booksShelf.find(item=>String(item.id) === last);
-      if (book) booksShow(await api('books',{action:'get',id:book.id}));
-    }
-    if (!booksCurrent) {
+    let last = preferredId || booksCurrent?.book.id;
+    if (!last) { try { last = localStorage.getItem('tenmireika.books.last'); } catch {} }
+    const selectedBook = booksShelf.find(item=>item.id===last);
+    if (selectedBook) booksShow(await api('books',{action:'get',id:selectedBook.id}));
+    else {
+      booksCurrent = null;
       $('booksWorkspace').hidden = true;
       $('booksWelcome').hidden = false;
     }
     booksRenderShelf();
     booksReport('');
   });
+  if (node && booksCurrent?.book.id===preferredId) focusNovelNode(node);
 }
 $('openBooks').onclick = openBooksRoom;
 $('booksClose').onclick = () => { if (booksCanLeave()) booksRoom.close(); };
+if ($('booksShowMap')) $('booksShowMap').onclick = () => {
+  if (novelGenerationId || booksCanLeave()) {
+    booksRoom.close();
+    if (mobile.matches) delete main.dataset.panel;
+  }
+};
 booksRoom.oncancel = event => { if (!booksCanLeave()) event.preventDefault(); };
+document.addEventListener('novel-route-open',event=>openBooksRoom(event.detail.id,event.detail.node));
 $('booksCreate').onsubmit = event => {
   event.preventDefault();
   if (!booksCanLeave()) return;
@@ -199,9 +223,25 @@ $('booksGenerate').onclick = () => {
   if (!booksEditor.reportValidity() || booksBusy) return;
   if (!window.confirm('В выбранную модель Cloud.ru будут отправлены указание, выбранные отрывки, черновик и канон только этого романа. Запрос может быть платным. Продолжить?')) return;
   booksTask(async () => {
+    const payload = booksPayload();
+    const starting = booksCurrent;
+    novelGenerationId = starting.book.id;
+    booksSyncActions();
     booksReport('Cloud.ru готовит черновик…');
-    booksShow(await api('books',{action:'generate',...booksPayload(),cloud:true}));
-    booksReport('Черновик готов. Проверьте текст и факты перед принятием.');
+    novelRoute('generating',starting,'Запрос отправляется в литературный движок.');
+    try {
+      const result = await api('books',{action:'generate',...payload,cloud:true});
+      booksShow(result);
+      const notes = result.draft.warnings || [];
+      if (notes.length) novelRoute('conflict',result,'Движок вернул черновик с предупреждениями · '+notes.length+'. Канон не изменён.');
+      else novelRoute('draft',result,'Движок вернул черновик. Канон не изменён.');
+      booksReport('Черновик готов. Проверьте текст и факты перед принятием.');
+    } catch (error) {
+      novelRoute('error',starting,'Черновик не обновлён. '+error.message);
+      throw error;
+    } finally {
+      novelGenerationId = null;
+    }
   });
 };
 $('booksAccept').onclick = () => {
@@ -209,8 +249,19 @@ $('booksAccept').onclick = () => {
   if (!draft || booksDirty()) return;
   const confirm_conflicts = $('booksConfirm').checked;
   booksTask(async () => {
-    booksShow(await api('books',{action:'accept',id:booksCurrent.book.id,revision:draft.revision,confirm_conflicts}));
-    booksReport('Часть принята. Канон романа обновлён.');
+    const starting = booksCurrent;
+    const before = starting.canon;
+    try {
+      const result = await api('books',{action:'accept',id:starting.book.id,revision:draft.revision,confirm_conflicts});
+      const old = new Map(Object.entries(before).map(([k,v])=>[k.toLocaleLowerCase('ru').replaceAll('ё','е'),v.value]));
+      const count = Object.entries(draft.facts || {}).filter(([k,v])=>old.get(k.toLocaleLowerCase('ru').replaceAll('ё','е'))!==v).length;
+      booksShow(result);
+      novelRoute('accepted',result,'Часть принята · новых или изменённых фактов: '+count+'.',{factCount:count});
+      booksReport('Часть принята. Канон романа обновлён.');
+    } catch (error) {
+      novelRoute('error',starting,'Часть не принята. '+error.message);
+      throw error;
+    }
   });
 };
 
@@ -445,3 +496,90 @@ $('studioCheck').onclick = () => studioTask(async id=>{
   $('studioMissing').replaceChildren(...(missing||[]).map(line=>element('li',line)));
   studioStatus(missing?.length ? 'Этих защищённых строк нет в черновике:' : 'Защищённые строки из сохранённого черновика не изменены. Запроса в облако не было.');
 });
+
+
+// A deliberate, local-only alternative to the normal chat Send action.
+const novelCaptureButton = $('novelCapture');
+if (novelCaptureButton) {
+  novelCaptureButton.hidden = !serverMode;
+  novelCaptureButton.disabled = !serverMode;
+  novelCaptureButton.onclick = async () => {
+    if (busy || booksBusy) return;
+    const original = query.value;
+    const text = original.trim();
+    if (!text) { notice('Напиши задумку в поле чата.'); query.focus(); return; }
+    if (text.length>4000) { notice('В черновик можно перенести до 4000 символов за раз.'); return; }
+    if (document.querySelector('dialog[open]')) return;
+
+    const dialog = element('dialog',null,'novel-capture-dialog');
+    dialog.setAttribute('aria-label','Перенести текст в черновик романа');
+    const heading = element('h3','В черновик романа');
+    const info = element('p','Только текст поля чата. Он добавится к задумке выбранного романа и не уйдёт в Cloud.ru.');
+    const select = element('select');
+    select.setAttribute('aria-label','Роман для черновика');
+    const status = element('p','Загружаю полку…');
+    status.setAttribute('role','status');
+    const submit = element('button','Добавить в черновик','books-action books-primary');
+    const cancel = element('button','Отмена','books-action');
+    submit.type = cancel.type = 'button';
+    submit.disabled = true;
+    select.disabled = true;
+    const actions = element('div',null,'books-actions');
+    actions.append(submit,cancel);
+    dialog.append(heading,info,select,status,actions);
+    document.body.append(dialog);
+    let sending = false;
+    const dismiss = () => { if (!sending) dialog.close(); };
+    cancel.onclick = dismiss;
+    dialog.addEventListener('cancel',e=>{ if (sending) e.preventDefault(); });
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    dialog.showModal();
+    try {
+      const {books} = await api('books',{action:'list'});
+      if (!dialog.open) return;
+      if (!books.length) {
+        status.textContent = 'Сначала создай роман в «Книгах». Текст останется в чате.';
+        submit.textContent = 'Открыть Книги';
+        submit.disabled = false;
+        submit.onclick = () => { dialog.close(); openBooksRoom(); };
+        return;
+      }
+      for (const book of books) {
+        const option = element('option',book.title);
+        option.value = book.id;
+        select.append(option);
+      }
+      let last;
+      try { last = localStorage.getItem('tenmireika.books.last'); } catch {}
+      if (books.some(book=>book.id===last)) select.value = last;
+      select.disabled = false;
+      submit.disabled = false;
+      status.textContent = 'Куда добавить задумку?';
+      submit.onclick = async () => {
+        if (sending) return;
+        const id = select.value;
+        sending = true;
+        select.disabled = submit.disabled = cancel.disabled = true;
+        status.textContent = 'Сохраняю на компьютере…';
+        try {
+          const novel = await api('books',{action:'get',id});
+          const saved = await api('books',{action:'capture',id,note:text,revision:novel.draft?.revision});
+          try { localStorage.setItem('tenmireika.books.last',String(id)); } catch {}
+          booksCurrent = null;
+          if (query.value===original) { query.value = ''; query.oninput(); }
+          sending = false;
+          dialog.close();
+          notice('Задумка добавлена в «'+saved.book.title+'».');
+          if (mobile.matches) delete main.dataset.panel;
+          novelRoute('capture',saved,'Задумка из чата сохранена на ПК. Модель не вызывалась.');
+        } catch (error) {
+          sending = false;
+          select.disabled = submit.disabled = cancel.disabled = false;
+          status.textContent = error.message;
+        }
+      };
+    } catch (error) {
+      if (dialog.open) status.textContent = error.message;
+    }
+  };
+}
