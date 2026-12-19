@@ -79,6 +79,13 @@ def check(page, url):
     expect(room).to_have_attribute('data-book-read-theme','sepia')
     expect(page.locator('#booksParts .book-page')).to_have_css('background-color','rgb(239, 224, 189)')
     expect(toc).not_to_have_attribute('open','')
+    aa.get_by_label('Вид чтения').select_option('text')
+    expect(room.locator('.books-shelf')).to_be_hidden()
+    expect(room.locator('.books-guide')).to_be_hidden()
+    assert abs(anchor()-old)<3
+    aa.get_by_label('Вид чтения').select_option('desk')
+    expect(room.locator('.books-shelf')).to_be_visible()
+    assert abs(anchor()-old)<3
     assert all(x['action'] in ('list','get') for x in requests),requests
     for width in (320,390,1440):
         page.set_viewport_size(dict(width=width,height=870))

@@ -405,3 +405,80 @@
   #booksRoom #booksShowMap svg { display:none; }
   #booksRoom #booksShowMap { font-size:.71rem; }
 }
+
+/* Finishing details: book spines, a quiet reading view and compact controls. */
+#booksRoom #booksList > button.books-shelf-book { gap:10px; align-items:center; min-height:51px; padding:6px 8px; }
+#booksRoom #booksList > button.books-shelf-book::before { content:none; }
+.books-cover {
+  --cover-color:#5f4331; --cover-line:#a8835c;
+  position:relative; flex:none; display:grid; place-items:center;
+  width:24px; height:33px; border:1px solid var(--cover-line);
+  border-radius:2px 4px 4px 2px; color:#fff1d2;
+  background:linear-gradient(90deg,#09070570 0 15%,transparent 16%),
+    linear-gradient(150deg,#ffffff16,transparent 58%),var(--cover-color);
+  box-shadow:inset -2px 0 #0003,0 2px 4px #0005;
+}
+.books-cover::after { content:attr(data-mark); padding-inline-start:2px; font:600 8px/1 Georgia,serif; }
+.books-cover[data-ink="1"] { --cover-color:#54465a; --cover-line:#897797; }
+.books-cover[data-ink="2"] { --cover-color:#40564c; --cover-line:#7e9a80; }
+.books-cover[data-ink="3"] { --cover-color:#6b493c; --cover-line:#ad8168; }
+.books-shelf-name { min-width:0; overflow-wrap:anywhere; }
+#booksRoom #booksList > button[aria-current=true] .books-cover { border-color:#deb77e; }
+#booksRoom #booksNew[open] { padding-block-start:5px; border-top:1px solid var(--book-line); }
+#booksRoom .books-shelf-empty { max-width:15ch; padding:.45rem 0; line-height:1.55; }
+#booksRoom #booksNew > summary::marker { color:var(--book-brass); }
+#booksRoom #booksCreate > button { justify-self:start; }
+#booksRoom #booksProgress {
+  padding:4px 8px; margin:0 0 1px; border:1px solid #554531; border-radius:5px;
+  color:#d5c6b0; background:#221a13; font-size:.72rem; white-space:normal;
+}
+#booksRoom #booksStatus:not(:empty), #booksRoom #booksError:not(:empty) {
+  padding:8px 11px; border-inline-start:2px solid #9a7a4f; background:#251d15; border-radius:0 6px 6px 0;
+}
+#booksRoom #booksError:not(:empty) { color:#ffd8bd; border-color:#bd815e; background:#392419; }
+#booksRoom #booksDraftState:not(:empty) {
+  display:flex; align-items:center; gap:7px; color:#bfb29a; font-size:.76rem; margin-block:0 .06rem;
+}
+#booksDraftState:not(:empty)::before { content:""; display:block; flex:none; width:6px; height:6px; border-radius:50%; background:#c7a674; }
+#booksDraftState[data-state=saved]::before { background:#adcda2; }
+#booksDraftState[data-state=error]::before { background:#ed9d79; }
+#booksRoom #booksDraftState[data-state=error] { color:#ffd8bd; }
+#booksRoom :is(#booksOptions,#booksSceneMemory,#booksPremiseDetails) > summary {
+  list-style:none; position:relative; padding-inline:2px 22px;
+}
+#booksRoom :is(#booksOptions,#booksSceneMemory,#booksPremiseDetails) > summary::-webkit-details-marker { display:none; }
+#booksRoom :is(#booksOptions,#booksSceneMemory,#booksPremiseDetails) > summary::after {
+  content:""; position:absolute; inset-inline-end:6px; top:calc(50% - 3px);
+  width:6px; height:6px; border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg);
+}
+#booksRoom :is(#booksOptions,#booksSceneMemory,#booksPremiseDetails)[open] > summary::after { transform:rotate(225deg); }
+#booksRoom .books-optional > summary:hover, #booksRoom .book-read-tools summary:hover { color:var(--paper); }
+#booksRoom #bookReadAppearanceBody { gap:10px; }
+#booksRoom #bookReadAppearanceBody select { min-height:41px; width:100%; }
+#booksRoom #bookReadAppearanceBody .book-read-layout-option {
+  grid-column:1/-1; padding-top:.55rem; margin-top:.08rem; border-top:1px solid var(--book-line);
+}
+#booksRoom:has(#booksRecords:not([hidden]))[data-book-read-layout=text] .books-shelf,
+#booksRoom:has(#booksWriting:not([hidden]) #booksDraftPage:not([hidden]))[data-book-read-layout=text] .books-shelf,
+#booksRoom:has(#booksRecords:not([hidden]))[data-book-read-layout=text] .books-guide,
+#booksRoom:has(#booksWriting:not([hidden]) #booksDraftPage:not([hidden]))[data-book-read-layout=text] .books-guide { display:none; }
+#booksRoom[data-book-read-layout=text]:has(#booksRecords:not([hidden]), #booksWriting:not([hidden]) #booksDraftPage:not([hidden])) .books-layout {
+  grid-template-columns:minmax(0,1fr);
+}
+#booksRoom[data-book-read-layout=text]:has(#booksRecords:not([hidden]), #booksWriting:not([hidden]) #booksDraftPage:not([hidden])) #booksWorkspace {
+  max-width:min(100%,65rem); margin-inline:auto; width:100%;
+}
+#booksRoom[data-book-read-layout=text]:has(#booksRecords:not([hidden]), #booksWriting:not([hidden]) #booksDraftPage:not([hidden])) .books-desk {
+  grid-template-columns:minmax(0,1fr); grid-template-areas:"work";
+}
+@media (max-width:740px) {
+  #booksRoom #booksList { overscroll-behavior-inline:contain; scrollbar-width:thin; scrollbar-color:#74583b transparent; }
+  #booksRoom #booksList > button.books-shelf-book { min-height:43px; padding:5px 8px; }
+  .books-cover { width:20px; height:28px; }
+  #booksRoom #booksClose { width:42px; min-height:42px; }
+  #booksRoom :is(#booksOptions,#booksSceneMemory,#booksPremiseDetails) > summary { min-height:44px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #booksRoom :is(button,summary,input,textarea,select) { transition:none; }
+  #booksRoom #booksList { scroll-behavior:auto; }
+}

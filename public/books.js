@@ -607,6 +607,8 @@ function booksSyncActions() {
     : dirty ? 'Изменения ещё не сохранены.'
     : draft ? 'Сохранено на ПК.' : '';
   $('booksDraftState').classList.toggle('books-save-error',!!booksSaveError);
+  $('booksDraftState').dataset.state=booksSaveError ? 'error' : booksSaving ? 'saving' :
+    dirty ? 'dirty' : draft ? 'saved' : '';
   booksRenderRings();
   booksRenderBrain();
   $('bookSceneSend').disabled=booksBusy || !scenePlan?.token;
@@ -628,10 +630,17 @@ async function booksTask(work) {
 }
 function booksRenderShelf() {
   const list = $('booksList');
+  const previousLeft=list.scrollLeft, previousTop=list.scrollTop;
   list.replaceChildren();
-  if (!booksShelf.length) list.append(element('p','Полка пока пуста.'));
+  if (!booksShelf.length) list.append(element('p','Полка пока пуста.','books-shelf-empty'));
   for (const book of booksShelf) {
-    const button = element('button',book.title);
+    const button = element('button',null,'books-shelf-book');
+    const words=book.title.match(/[\p{L}\p{N}]+/gu) || [];
+    const cover=element('span',null,'books-cover');
+    cover.dataset.mark=words.slice(0,2).map(word=>Array.from(word)[0].toLocaleUpperCase('ru')).join('') || '·';
+    cover.dataset.ink=String((words[0]?.codePointAt(0) || 0)%4);
+    cover.setAttribute('aria-hidden','true');
+    button.append(cover,element('span',book.title,'books-shelf-name'));
     button.type = 'button';
     if (booksCurrent?.book.id === book.id) button.setAttribute('aria-current','true');
     button.onclick = async () => {
@@ -645,6 +654,17 @@ function booksRenderShelf() {
       }
     };
     list.append(button);
+  }
+  list.scrollLeft=previousLeft;
+  list.scrollTop=previousTop;
+  const active=list.querySelector('[aria-current=true]');
+  if (active && list.getClientRects().length) {
+    // Scroll the shelf only, not the dialog or the writing position.
+    const box=list.getBoundingClientRect(), selected=active.getBoundingClientRect();
+    if (selected.left<box.left) list.scrollLeft+=selected.left-box.left-3;
+    else if (selected.right>box.right) list.scrollLeft+=selected.right-box.right+3;
+    if (selected.top<box.top) list.scrollTop+=selected.top-box.top-3;
+    else if (selected.bottom>box.bottom) list.scrollTop+=selected.bottom-box.bottom+3;
   }
 }
 function booksShow(result) {
@@ -752,6 +772,7 @@ async function openBooksRoom(preferredId=null,node=null) {
   booksSwitchTab('booksTabWrite',false,false);
   await booksTask(async () => {
     ({books:booksShelf} = await api('books',{action:'list'}));
+    if (!booksShelf.length) $('booksNew').open=true;
     let last = preferredId || booksCurrent?.book.id;
     if (!last) { try { last = localStorage.getItem('tenmireika.books.last'); } catch {} }
     const selectedBook = booksShelf.find(item=>item.id===last);

@@ -14,8 +14,17 @@ def check(page, url, width):
         assert result.ok,result.text()
         return result.json()
 
+    if width==320:
+        page.goto(url)
+        page.click('#openBooks')
+        expect(page.locator('#booksWelcome')).to_be_visible()
+        expect(page.locator('#booksCreate input[name=title]')).to_be_visible()
+        page.click('#booksClose')
     book=post('create',title='Королева-мать',premise='Две королевы и одно письмо.')['book']
     post('create',title='Вечер без короны')
+    if width==390:
+        for i in range(8):
+            post('create',title=f'Длинное название романа {i+1}')
     text='## Один шаг до трона\n\nУтро началось с письма.\n\n— Оставь его здесь, — сказала королева.\n\nНа этот раз дочь не поклонилась.'
     saved=post('acceptEdited',id=book['id'],book_version=book['version'],title='Один шаг до трона',text=text)
     page.add_init_script('localStorage.setItem("tenmireika.books.last",'+repr(book['id'])+')')
@@ -25,7 +34,16 @@ def check(page, url, width):
     page.click('#openBooks')
     room=page.locator('#booksRoom')
     expect(room.locator('#booksTitle')).to_have_text('Королева-мать')
-    expect(room.locator('#booksList button[aria-current=true]')).to_have_text('Королева-мать')
+    active=room.locator('#booksList button[aria-current=true]')
+    expect(active).to_have_text('Королева-мать')
+    expect(active.get_by_text('Королева-мать')).to_be_visible()
+    expect(active.locator('.books-cover')).to_have_attribute('data-mark','КМ')
+    expect(active.locator('.books-cover')).to_have_attribute('aria-hidden','true')
+    if width==390:
+        assert active.evaluate('''el=>{
+          const me=el.getBoundingClientRect(), parent=el.parentElement.getBoundingClientRect();
+          return el.parentElement.scrollLeft>0 && me.left>=parent.left-1 && me.right<=parent.right+1;
+        }''')
     expect(room.locator('#booksGenerate')).to_have_text('Продолжить')
     assert not room.locator('#booksOptions').evaluate('el=>el.open')
     assert not room.locator('#booksSceneMemory').evaluate('el=>el.open')
@@ -60,8 +78,15 @@ def check(page, url, width):
     aa.locator(':scope > summary').click()
     aa.get_by_label('Цвет страницы').select_option('sepia')
     expect(room.locator('#booksParts .book-page')).to_have_css('background-color','rgb(239, 224, 189)')
+    aa.get_by_label('Вид чтения').select_option('text')
+    expect(room.locator('.books-shelf')).to_be_hidden()
+    expect(room.locator('.books-guide')).to_be_hidden()
+    expect(room.locator('#booksParts')).to_be_visible()
+    assert room.evaluate('el=>el.scrollWidth<=el.clientWidth+2'),width
     aa.locator(':scope > summary').click()
     room.locator('#booksTabStudio').click()
+    expect(room.locator('.books-shelf')).to_be_visible()
+    expect(room.locator('.books-guide')).to_be_visible()
     expect(room.locator('#studioMode')).to_be_visible()
     room.locator('#booksTabWrite').click()
     room.locator('#booksGenerate').click()
@@ -72,6 +97,7 @@ def check(page, url, width):
         expect(room.locator('#booksManuscript')).to_be_visible()
         room.locator('textarea[name=text]').fill('Рукопись остаётся локальной.')
         expect(room.locator('#booksDraftState')).to_have_text('Сохранено на ПК.')
+        expect(room.locator('#booksDraftState')).to_have_attribute('data-state','saved')
     assert post('get',id=book['id'])['parts']==saved['parts']
     assert not errors,errors
 

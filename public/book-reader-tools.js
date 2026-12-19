@@ -12,7 +12,9 @@
     {name:'spacing', label:'Межстрочный интервал', attr:'bookReadSpacing', defaultValue:'regular',
       choices:[['compact','Компактный'], ['regular','Обычный'], ['loose','Свободный']]},
     {name:'theme', label:'Цвет страницы', attr:'bookReadTheme', defaultValue:'dark',
-      choices:[['dark','Тёмный'], ['light','Светлый'], ['sepia','Сепия']]}
+      choices:[['dark','Тёмный'], ['light','Светлый'], ['sepia','Сепия']]},
+    {name:'layout', label:'Вид чтения', attr:'bookReadLayout', defaultValue:'desk',
+      choices:[['desk','С полкой и навигатором'], ['text','Только текст']]}
   ];
   let stored;
   try { stored = JSON.parse(localStorage.getItem(key)); } catch {}
@@ -30,6 +32,7 @@
     const select = document.createElement('select');
     caption.textContent = label;
     select.name = 'book-read-' + name;
+    if (name==='layout') wrapper.className='book-read-layout-option';
     for (const [value,text] of choices) {
       const option = document.createElement('option');
       option.value = value;
