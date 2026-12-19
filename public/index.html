@@ -478,6 +478,50 @@
           </div>
           <p id="booksCloudHint">Ручное редактирование не отправляет рукопись в облако.</p>
         </form>
+        <details id="booksStudio" class="books-studio">
+          <summary><strong>Редакторская</strong> <span>Сюжет, герои, текст</span></summary>
+          <div class="studio-content">
+            <p class="studio-note">Разбор не меняет рукопись и канон. Редактор задаёт вопросы и предлагает варианты, окончательное решение за автором.</p>
+            <p id="studioStatus" role="status" aria-live="polite"></p>
+            <p id="studioError" role="alert" hidden></p>
+            <div class="studio-tools">
+              <label>Инструмент<select id="studioMode"></select></label>
+              <p id="studioDescription" class="studio-note"></p>
+              <label id="studioFocusRow">На что обратить внимание <span>(необязательно)</span>
+                <input id="studioFocus" maxlength="1600" placeholder="Например: Мирай слишком рано догадалась о тайне">
+              </label>
+              <p class="studio-note" id="studioSelection"></p>
+              <div class="books-actions">
+                <button id="studioPreview" type="button" class="books-action">Показать, что уйдёт в Cloud.ru</button>
+              </div>
+            </div>
+            <section id="studioSend" class="studio-preview" aria-labelledby="studioPreviewTitle" hidden>
+              <h4 id="studioPreviewTitle">Предпросмотр запроса</h4>
+              <p id="studioPreviewInfo" class="studio-note"></p>
+              <pre id="studioPreviewText" tabindex="0"></pre>
+              <p class="studio-note">Запрос может быть платным. Рукопись не меняется.</p>
+              <div class="books-actions">
+                <button id="studioRun" type="button" class="books-action books-primary">Подтвердить и отправить</button>
+                <button id="studioCancel" type="button" class="books-action">Закрыть предпросмотр</button>
+              </div>
+            </section>
+            <div id="studioProtection" class="studio-protection" hidden>
+              <h4>Строки, которые нельзя менять</h4>
+              <p class="studio-note">Выдели строку в рукописи выше, затем закрепи её. Защита действует в этом романе.</p>
+              <div class="books-actions">
+                <button type="button" id="studioLock" class="books-action">Защитить выделенное</button>
+                <button type="button" id="studioCheck" class="books-action">Проверить черновик локально</button>
+              </div>
+              <ul id="studioLocks"></ul>
+              <ul id="studioMissing" aria-label="Строки, которых нет в черновике"></ul>
+            </div>
+            <div id="studioReport" class="studio-report"></div>
+            <details id="studioArchive" class="studio-archive" hidden>
+              <summary>История разборов</summary>
+              <div id="studioHistory"></div>
+            </details>
+          </div>
+        </details>
         <div class="books-records">
           <section aria-labelledby="booksPartsTitle">
             <h4 id="booksPartsTitle">Принятые части</h4>

@@ -54,3 +54,30 @@
   #openBooks span { display: none }
   .books-records { grid-template-columns: 1fr }
 }
+
+.books-studio { margin: 22px 0 0; border-top: 1px solid var(--book-line); border-bottom: 1px solid var(--book-line) }
+.books-studio > summary { padding: 14px 0 !important }
+.books-studio > summary strong { color: #d7edfa; margin-left: 4px }
+.books-studio > summary span { color: var(--book-muted); font-size: 13px; margin-left: 8px }
+.studio-content { padding: 0 0 14px; display: grid; gap: 12px }
+.studio-content h4, .studio-finding h5 { color: var(--paper); margin: 0 0 7px }
+.studio-note, #studioStatus, #studioError { color: var(--book-muted); font-size: 13px; line-height: 1.45; margin: 0; overflow-wrap: anywhere }
+#studioError, #studioMissing { color: #ffcdaf }
+.studio-tools, .studio-report, .studio-archive > div { display: grid; gap: 9px }
+#studioMode { width: 100%; padding: 9px 10px; min-width: 0; color: #e8eef5; background: #0a1119;
+  border: 1px solid var(--book-line); border-radius: 9px; font: inherit }
+#studioFocusRow > span { color: var(--book-muted); font-weight: normal }
+.studio-preview, .studio-report:not(:empty), .studio-protection { background: #101d2a; border: 1px solid var(--book-line);
+  border-radius: 10px; padding: 14px; min-width: 0 }
+.studio-preview h4 + p, .studio-protection .studio-note { margin: 8px 0 }
+#studioPreviewText, .studio-replacement { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 290px; overflow: auto;
+  padding: 12px; background: #0a1119; border-radius: 6px; color: #e2e8ec; font: 14px/1.5 system-ui,sans-serif }
+.studio-finding { overflow-wrap: anywhere; border-top: 1px solid var(--book-line); padding-top: 10px }
+.studio-finding blockquote { margin: 0 0 8px; padding: 0 0 0 10px; border-left: 2px solid #6c9cb2;
+  color: #d9e8ed; white-space: pre-wrap }
+.studio-finding p { margin: 5px 0; white-space: pre-wrap }
+.studio-finding ol { margin: 7px 0; padding-left: 22px }
+#studioLocks, #studioMissing { margin: 7px 0 0; padding-left: 19px }
+#studioLocks li { padding: 5px 0; overflow-wrap: anywhere }
+#studioLocks button { margin-left: 9px }
+.studio-archive button { justify-content: flex-start; text-align: left; overflow-wrap: anywhere; white-space: normal }

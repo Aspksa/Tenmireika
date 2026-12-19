@@ -17,6 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 import books
+import book_editor
 
 from project_settings import ProjectSettings, valid_model
 from vk_community import Community, VKError
@@ -74,6 +75,7 @@ def initialize(path):
             );
         """)
         books.initialize(db)
+        book_editor.initialize(db)
         if 'sender' not in {row[1] for row in db.execute('PRAGMA table_info(turns)')}:
             db.execute("ALTER TABLE turns ADD COLUMN sender TEXT NOT NULL DEFAULT 'Tenmireika'")
 
@@ -355,6 +357,9 @@ class Handler(BaseHTTPRequestHandler):
                 key, model = self.server.settings.snapshot()
                 write_scene = (lambda messages: completion(key,model,messages,max_tokens=5500)) if key else None
                 with closing(sqlite3.connect(self.server.database)) as db:
+                    if isinstance(data,dict) and str(data.get('action','')).startswith('editor'):
+                        review = (lambda messages: completion(key,model,messages,max_tokens=2600)) if key else None
+                        return self.json(200, book_editor.handle(db,data,review))
                     return self.json(200, books.handle(db, data, write_scene))
             if path == '/api/topics':
                 with closing(sqlite3.connect(self.server.database)) as db:
