@@ -481,7 +481,9 @@ function displayBookCraft(draft) {
       const refs = (Array.isArray(note.parts) ? note.parts : [])
         .filter(part=>Number.isInteger(part?.chapter) && part.chapter>0)
         .map(part=>'гл. '+part.chapter);
-      return element('li','«'+note.phrase+'»'+(refs.length ? ' · '+[...new Set(refs)].join(', ') : ''));
+      const here = Number.isInteger(note.occurrences) && note.occurrences > 1 ?
+        ' · в черновике: '+note.occurrences : '';
+      return element('li','«'+note.phrase+'»'+here+(refs.length ? ' · '+[...new Set(refs)].join(', ') : ''));
     });
   const suggestions = (Array.isArray(draft?.plot_suggestions) ? draft.plot_suggestions : [])
     .filter(text=>typeof text==='string' && text.trim()).map(text=>element('li',text));

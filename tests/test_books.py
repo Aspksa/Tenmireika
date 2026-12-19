@@ -229,3 +229,51 @@ class BookWorkshop(unittest.TestCase):
         result=self.request('generate',id=first['id'],revision=edited['draft']['revision'],cloud=True,pov='Анна')
         self.assertIn('другую точку зрения',result['draft']['warnings'][0])
         self.assertFalse(result['canon'])
+
+    @patch('server.completion')
+    def test_selected_craft_rules_reach_one_confirmed_generation_without_mutating_prose(self, model):
+        first=self.request('create',title='Две короны')['book']
+        ident=first['id']
+        accepted=self.request('acceptEdited',id=ident,book_version=first['version'],
+                              chapter=1,text='В зале повисла тишина.',pov='Мать')
+        first_part=accepted['parts'][0]
+        bundle=dict(id=ident,pov='Дочь',prompt='Дочь отдаёт матери ключ и отказывается солгать.')
+        preview=self.request('scenePreview',**bundle)
+        for rule in ('Одна точка зрения','свою цель','Эмоции через выбор','Подтекст:',
+                     'Различай голоса','одну-две детали','не добавляй новую цену магии',
+                     'романтическая линия','уже доступные детали','Закончи видимым сдвигом',
+                     'близкие повторы'):
+            self.assertIn(rule.casefold(),preview['instruction'].casefold(),rule)
+        body=json.loads(preview['body'])
+        self.assertEqual(body['pov'],'Дочь')
+        self.assertEqual(body['previous_pov'],'Мать')
+        self.assertEqual(body['author_prompt'],bundle['prompt'])
+        model.assert_not_called()
+        generated='В зале повисла тишина. Дочь положила ключ на стол. В зале повисла тишина.'
+        model.return_value=json.dumps(dict(text=generated,pov='Дочь',facts={}))
+        state=self.request('generate',**bundle,cloud=True,token=preview['token'])
+        model.assert_called_once()
+        self.assertEqual([x['content'] for x in model.call_args.args[2]],
+                         [preview['instruction'],preview['body']])
+        self.assertEqual(state['draft']['text'],generated)
+        self.assertEqual(state['draft']['style_notes'],[dict(phrase='в зале повисла тишина',
+                            parts=[dict(id=first_part['id'],chapter=1)],occurrences=2)])
+        self.assertEqual(state['parts'],[first_part])
+        self.assertFalse(state['draft']['warnings'])
+        self.assertFalse(state['canon'])
+        accepted_again=self.request('accept',id=ident,revision=state['draft']['revision'])
+        self.assertEqual(accepted_again['parts'][1]['text'],generated)
+        model.assert_called_once()
+
+    @patch('server.completion')
+    def test_local_repetition_without_prior_scene_and_no_automatic_edit(self, model):
+        ident=self.request('create',title='Ключ')['book']['id']
+        text='На мгновение замерла. Подняла голову и на мгновение, замерла.'
+        draft=self.request('save',id=ident,text=text)['draft']
+        self.assertEqual(draft['style_notes'],[dict(phrase='на мгновение замерла',parts=[],occurrences=2)])
+        self.assertEqual(draft['text'],text)
+        self.assertFalse(draft['warnings'])
+        clean='На мгновение замерла. Положила ключ на стол.'
+        updated=self.request('save',id=ident,text=clean,revision=draft['revision'])['draft']
+        self.assertEqual(updated['style_notes'],[])
+        model.assert_not_called()
