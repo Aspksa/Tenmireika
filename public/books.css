@@ -518,3 +518,26 @@
 #booksShelfCount:empty { display:none; }
 @media (min-width:741px) { .books-shelf-actions { inset-inline-end:auto; inset-inline-start:0; } }
 @media (max-width:740px) { #booksRoom .books-shelf-manage > summary { min-height:41px; width:42px; } }
+
+/* New novel starts with the idea, not a required title. */
+#booksRoom #booksNew { position:relative; }
+#booksRoom #booksCreate {
+  gap:8px; padding:14px; margin-top:5px; background:#221b14; border:1px solid #6f5639;
+  border-radius:11px; box-shadow:0 12px 28px #08050155; min-width:0;
+}
+.books-create-heading { border-bottom:1px solid var(--book-line); padding-bottom:9px; margin-bottom:2px; }
+.books-create-heading strong { color:var(--paper); font:500 1.32rem/1.1 Georgia,serif; }
+.books-create-heading p, #booksNameHint { color:var(--book-muted); margin:4px 0 0; font:.74rem/1.43 system-ui,sans-serif; }
+#booksRoom #booksCreate label { color:#e7d5b8; font:600 .78rem/1.25 system-ui,sans-serif; }
+#booksRoom #booksNew #booksCreatePremise { min-height:87px; line-height:1.55; padding:9px 10px; }
+#booksRoom #booksNew #booksCreateTitle { min-height:40px; padding:8px 10px; }
+#booksRoom #booksCreateTitle[data-autoname=true] { color:#fbdfac; }
+.books-create-title { display:grid; gap:5px; margin-top:2px; }
+#booksRoom #booksCreate > button { margin-top:4px; }
+@media (min-width:741px) {
+  #booksRoom:has(#booksWelcome:not([hidden])) .books-layout { grid-template-columns:clamp(240px,30vw,320px) minmax(0,1fr); }
+  #booksRoom:has(#booksWorkspace:not([hidden])) #booksCreate {
+    position:absolute; inset-inline-start:0; inset-block-start:100%; z-index:9; width:min(340px,calc(100vw - 54px));
+  }
+}
+@media (max-width:740px) { #booksRoom #booksNew #booksCreate :is(input,textarea) { font-size:16px; } }

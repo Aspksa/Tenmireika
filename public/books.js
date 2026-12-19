@@ -7,6 +7,7 @@ let novelGenerationId = null, scenePlan = null;
 const booksTabs = [['booksTabWrite','booksWriting'], ['booksTabCanon','booksRecords'], ['booksTabStudio','booksStudio']];
 let manualOpen = false;
 let booksSaveTimer = 0, booksSaving = null, booksSaveError = '', booksLeaving = false;
+let namingTimer = 0, namingSerial = 0, manualTitle = false;
 const reader = () => window.tenBookReader;
 const sceneState = {memory:0, impact:0, question:'', context:null, generated:false};
 const ringTraces = new Map();
@@ -560,6 +561,7 @@ function booksSyncActions() {
   if ($('booksShowMap')) $('booksShowMap').disabled = booksBusy && !novelGenerationId;
   booksEditor.querySelectorAll('button, input, textarea, select').forEach(item => item.disabled = booksBusy);
   $('booksCreate').querySelectorAll('button, input, textarea').forEach(item => item.disabled = booksBusy);
+  $('booksCreateSubmit').disabled=booksBusy || (!String($('booksCreatePremise').value || '').trim() && !String($('booksCreateTitle').value || '').trim());
   $('booksList').querySelectorAll('button').forEach(item => item.disabled = booksBusy);
   $('booksShelfManage').querySelectorAll('button').forEach(item => item.disabled = booksBusy);
   $('booksTrashStart').hidden = !booksCurrent || !$('booksTrashConfirm').hidden;
@@ -916,16 +918,54 @@ if ($('booksShowMap')) $('booksShowMap').onclick = async () => {
 };
 booksRoom.oncancel = event => { event.preventDefault(); $('booksClose').onclick(); };
 document.addEventListener('novel-route-open',event=>openBooksRoom(event.detail.id,event.detail.node));
+function syncNewBookButton() {
+  $('booksCreateSubmit').disabled=booksBusy ||
+    (!$('booksCreatePremise').value.trim() && !$('booksCreateTitle').value.trim());
+}
+function queueWorkingTitle() {
+  clearTimeout(namingTimer);
+  const stamp=++namingSerial;
+  const premise=$('booksCreatePremise').value.trim(), title=$('booksCreateTitle');
+  if (manualTitle) { syncNewBookButton(); return; }
+  title.value='';
+  title.removeAttribute('data-autoname');
+  syncNewBookButton();
+  $('booksNameHint').textContent=premise ? 'Подбираю по задумке…' : 'Можно вписать своё или оставить выбор движку.';
+  if (!premise) return;
+  namingTimer=setTimeout(async ()=>{
+    try {
+      const proposed=await api('books',{action:'titlePreview',premise});
+      if (stamp!==namingSerial || manualTitle || $('booksCreatePremise').value.trim()!==premise) return;
+      title.value=proposed.title;
+      title.setAttribute('data-autoname','true');
+      $('booksNameHint').textContent='Предложено по задумке. Можно изменить.';
+    } catch {
+      if (stamp!==namingSerial || manualTitle) return;
+      $('booksNameHint').textContent='Название можно вписать или подобрать при создании.';
+    }
+    syncNewBookButton();
+  },220);
+}
+$('booksCreatePremise').oninput=queueWorkingTitle;
+$('booksCreateTitle').oninput=()=>{
+  manualTitle=!!$('booksCreateTitle').value.trim();
+  $('booksCreateTitle').removeAttribute('data-autoname');
+  $('booksNameHint').textContent=manualTitle ? 'Используем твоё название.' : '';
+  queueWorkingTitle();
+};
 $('booksCreate').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const body = Object.fromEntries(new FormData(form));
+  if (!manualTitle && $('booksCreateTitle').getAttribute('data-autoname')==='true') body.title='';
   if (!await booksCanLeave() || !booksRoom.open) return;
   booksTask(async () => {
     const result = await api('books',{action:'create',...body});
     booksShelf.unshift(result.book);
     booksShow(result);
     form.reset();
+    manualTitle=false;
+    queueWorkingTitle();
     $('booksNew').open = false;
     booksReport('Роман создан. Его канон пока пуст.');
     booksFields.namedItem('prompt').focus();

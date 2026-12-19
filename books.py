@@ -9,6 +9,7 @@ import book_graph
 import book_growth
 import book_rag
 import book_trace_evidence
+import book_titles
 import scene_craft
 import scene_impact
 import scene_memory
@@ -377,11 +378,20 @@ def handle(db, data, completion=None):
         return dict(trash=trash_shelf(db))
     if action in ('trash','restore'):
         return change_shelf(db,data,action)
+    if action=='titlePreview':
+        premise=field(data,'premise',4000,required=True)
+        return dict(title=book_titles.pick(premise,(row[0] for row in db.execute('SELECT title FROM novels'))))
     if action=='create':
         ident = uuid4().hex
+        title=field(data,'title',120)
+        premise=field(data,'premise',4000)
+        if not title and not premise:
+            raise BookError(400,'Напиши, о чём роман, или задай своё название.')
         with db:
-            db.execute('INSERT INTO novels(id,title,premise) VALUES(?,?,?)',
-                       (ident,field(data,'title',120,required=True),field(data,'premise',4000)))
+            db.execute('BEGIN IMMEDIATE')
+            if not title:
+                title=book_titles.pick(premise,(row[0] for row in db.execute('SELECT title FROM novels')))
+            db.execute('INSERT INTO novels(id,title,premise) VALUES(?,?,?)',(ident,title,premise))
         return state(db,ident)
     if action not in ('get','save','generate','accept','acceptEdited','capture','sceneContext','sceneImpact',
                       'bookGraph','bookGrowth','growthFeedback','growthLesson','scenePreview','bookContinuity','bookSearch'):

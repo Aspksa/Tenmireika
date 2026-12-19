@@ -511,10 +511,21 @@
         <div id="booksList"></div>
         <details id="booksNew">
           <summary>＋ Новый роман</summary>
-          <form id="booksCreate">
-            <label>Название<input name="title" maxlength="120" required></label>
-            <label>Замысел или вводные<textarea name="premise" maxlength="4000" rows="3"></textarea></label>
-            <button type="submit" class="books-action">Создать</button>
+          <form id="booksCreate" aria-label="Новый роман">
+            <div class="books-create-heading">
+              <strong>Начало истории</strong>
+              <p>Хватит пары фраз. Остальное можно уточнить позже.</p>
+            </div>
+            <label for="booksCreatePremise">О чём роман?</label>
+            <textarea id="booksCreatePremise" name="premise" maxlength="4000" rows="3"
+              placeholder="Например: королева-мать владеет огнём, а её дочь наследует корону."></textarea>
+            <div class="books-create-title">
+              <label for="booksCreateTitle">Рабочее название</label>
+              <input id="booksCreateTitle" name="title" maxlength="120" autocomplete="off"
+                aria-describedby="booksNameHint" placeholder="Подберу по задумке">
+              <p id="booksNameHint" role="status">Можно вписать своё или оставить выбор движку.</p>
+            </div>
+            <button id="booksCreateSubmit" type="submit" class="books-action books-primary">Создать роман</button>
           </form>
         </details>
       </aside>
