@@ -233,10 +233,11 @@ def library(gid, catalog, sizes):
 
 def plan(report, features, peers, forecasts, experiments):
     manager = report['manager']
-    active = next((t for t in manager['log'] if t['actual'] is None),None)
+    active = next((t for t in manager['log'] if t['status']=='active'),None)
     priorities = []
     if active:
-        priorities.append('До окончания проверки совета ('+active['end']+') сохраните остальные условия.')
+        priorities.append('Жду итоговые данные до '+active['deadline']+'.' if report['today']>=active['end']
+                          else 'До окончания проверки совета ('+active['end']+') сохраните остальные условия.')
     priorities += report['alerts'] + report['diagnostics']
     if not active and manager['topic'] in features['fatigue']:
         priorities.insert(0,'Сравните другую подачу темы «'+manager['topic']+'» при том же времени выхода.')

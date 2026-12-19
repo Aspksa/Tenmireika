@@ -1,28 +1,33 @@
 """Per-community strategy, local experiments and prospective forecast checks."""
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 import json
 from statistics import median
+
+import luna_tracking as tracking
 
 # Codes are persistent. Each intervention is evaluated against its own objective.
 ACTIONS = {
     'growth': {
-        'series': 'Начните серию из трёх полезных публикаций. В первой покажите результат и предложите подписаться ради продолжения.',
+        'series': 'Выпустите три поста на одну тему. Начинайте заголовки со слов «Часть 1», «Часть 2», «Часть 3».',
         'partner': 'Предложите смежному сообществу совместный разбор. Дайте читателям повод перейти в группу и подписаться.',
         'guide': 'Закрепите путеводитель по лучшим материалам. В конце объясните, что получит новый подписчик на этой неделе.',
     },
     'reach': {
-        'share': 'Подготовьте памятку, которой удобно поделиться. Опубликуйте её в привычное время и отследите репосты.',
-        'timing': 'Перенесите два обычных поста в другой час. Сохраните тему, формат и частоту публикаций.',
+        'share': 'Добавьте к публикации призыв «Поделитесь постом» или «Сделайте репост».',
+        'timing': 'Перенесите два поста одной темы и формата с привычного часа прошлой недели на один новый час.',
         'collab': 'Сделайте совместную публикацию с экспертом и предложите ему поделиться ею со своей аудиторией.',
     },
     'engagement': {
-        'choice': 'Предложите два варианта решения одной задачи. Попросите выбрать в комментариях и объяснить свой выбор.',
+        'choice': 'Опубликуйте опрос ВК с двумя вариантами ответа.',
         'answers': 'Соберите вопросы подписчиков и опубликуйте разбор трёх частых вопросов с приглашением к обсуждению.',
         'case': 'Покажите незавершённый пример и попросите предложить следующий шаг. На следующий день разберите ответы.',
     },
 }
 DEFAULT = {'topic': '', 'goal': 'growth', 'notes': ''}
+OBSERVABLE = {code:text for actions in ACTIONS.values() for code,text in actions.items()
+              if code in ('series','share','timing','choice')}
+AUTO = {'growth':('series','share'), 'reach':('share','timing'), 'engagement':('choice','series')}
 
 
 def initialize(db):
@@ -32,17 +37,30 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS luna_trials (
             id INTEGER PRIMARY KEY AUTOINCREMENT, community INTEGER NOT NULL, started TEXT NOT NULL,
             goal TEXT NOT NULL, action TEXT NOT NULL, advice TEXT NOT NULL, baseline REAL NOT NULL,
-            actual REAL);
-        CREATE UNIQUE INDEX IF NOT EXISTS luna_active ON luna_trials(community) WHERE actual IS NULL;
+            actual REAL, status TEXT NOT NULL DEFAULT 'active', since INTEGER,
+            automatic INTEGER NOT NULL DEFAULT 0, evidence TEXT NOT NULL DEFAULT '[]', late REAL);
+        CREATE TABLE IF NOT EXISTS luna_pause (community INTEGER PRIMARY KEY, resume TEXT);
         CREATE TABLE IF NOT EXISTS luna_predictions (
             community INTEGER, issued TEXT, target TEXT, estimate INTEGER NOT NULL,
             PRIMARY KEY(community, issued, target));
         CREATE INDEX IF NOT EXISTS luna_wall ON observations(category, day);
     ''')
+    if 'status' not in {row[1] for row in db.execute('PRAGMA table_info(luna_trials)')}:
+        # Old trials have no timestamp or proof of execution. Preserve their results for display.
+        db.executescript('''BEGIN IMMEDIATE;
+            DROP INDEX IF EXISTS luna_active;
+            ALTER TABLE luna_trials ADD COLUMN status TEXT NOT NULL DEFAULT 'active';
+            ALTER TABLE luna_trials ADD COLUMN since INTEGER;
+            ALTER TABLE luna_trials ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE luna_trials ADD COLUMN evidence TEXT NOT NULL DEFAULT '[]';
+            ALTER TABLE luna_trials ADD COLUMN late REAL;
+            UPDATE luna_trials SET status='unverified' WHERE actual IS NOT NULL;
+            COMMIT;''')
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS luna_active ON luna_trials(community) WHERE status='active'")
 
 
 def forget(db, gid):
-    for table in ('luna_memory', 'luna_trials', 'luna_predictions'):
+    for table in ('luna_memory', 'luna_trials', 'luna_predictions', 'luna_pause'):
         db.execute(f'DELETE FROM {table} WHERE community=?', (gid,))
 
 
@@ -75,27 +93,42 @@ def week_value(history, end, goal):
         return round(100 * sum(r[k] for r in rows[1:] for k in fields) / reach, 3)
 
 
+def midnight(day):
+    return int(datetime.combine(day,time.min,tzinfo=tracking.MSK).timestamp())
+
+
 def trials(db, gid, history, today):
-    rows = db.execute('''SELECT id,started,goal,action,advice,baseline,actual FROM luna_trials
+    rows = db.execute('''SELECT id,started,goal,action,advice,baseline,actual,status,since,automatic,evidence,late
+                         FROM luna_trials
                          WHERE community=? ORDER BY id DESC LIMIT 50''', (gid,)).fetchall()
     result = []
-    for trial_id, started, goal, action, advice, baseline, actual in rows:
+    for trial_id, started, goal, action, advice, baseline, actual, status, since, automatic, proof, late in rows:
         end = date.fromisoformat(started) + timedelta(days=7)
-        if actual is None and end <= today:
-            actual = week_value(history, end, goal)
-            if actual is not None:
-                db.execute('UPDATE luna_trials SET actual=? WHERE id=? AND actual IS NULL',
-                           (actual, trial_id))
+        deadline = end+timedelta(days=2)
+        evidence = json.loads(proof)
+        if status == 'active' and end <= today:
+            actual = week_value(history, end, goal) if today < deadline else None
+            if actual is not None or today >= deadline:
+                if since is not None:
+                    evidence = tracking.evidence(db,gid,action,since,midnight(end))
+                status = 'expired' if actual is None else 'verified' if evidence else 'unverified'
+                db.execute("UPDATE luna_trials SET actual=?,status=?,evidence=? WHERE id=? AND status='active'",
+                           (actual,status,json.dumps(evidence),trial_id))
+        if status == 'expired' and late is None:
+            late = week_value(history,end,goal)
+            if late is not None:
+                db.execute('UPDATE luna_trials SET late=? WHERE id=? AND late IS NULL',(late,trial_id))
         result.append(dict(id=trial_id, started=started, end=end.isoformat(), goal=goal, action=action,
-                           advice=advice, baseline=baseline, actual=actual))
+                           advice=advice, baseline=baseline, actual=actual, status=status,
+                           automatic=bool(automatic), evidence=evidence, late=late, deadline=deadline.isoformat()))
     return result
 
 
-def choose_action(goal, log):
+def choose_action(goal, log, options=None):
     # Beta(1,1) prior. A tie is half a success. Untried actions outrank failed ones.
     scores = {}
-    for code in ACTIONS[goal]:
-        past = [t for t in log if t['goal']==goal and t['action']==code and t['actual'] is not None]
+    for code in options or ACTIONS[goal]:
+        past = [t for t in log if t['goal']==goal and t['action']==code and t['status']=='verified']
         wins = sum(t['actual']>t['baseline'] for t in past)
         tied = sum(t['actual']==t['baseline'] for t in past)
         scores[code] = ((wins + .5*tied + 1)/(len(past)+2), -len(past))
@@ -190,9 +223,33 @@ def strategy(db, gid, history, samples, today, name_topics):
                 weekly=weekly, prior=prior, log=log, checks=forecast_checks(db,gid,history,today))
 
 
-def start(db, gid, state, today):
-    if state['baseline'] is None or any(t['actual'] is None for t in state['log']):
+def start(db, gid, state, today, automatic=False):
+    if state['baseline'] is None or any(t['status']=='active' for t in state['log']):
         raise ValueError
-    db.execute('''INSERT INTO luna_trials(community,started,goal,action,advice,baseline)
-                  VALUES(?,?,?,?,?,?)''', (gid,today.isoformat(),state['profile']['goal'],
-                                           state['action'],state['advice'],state['baseline']))
+    since = int(datetime.now(tracking.MSK).timestamp())
+    db.execute('''INSERT INTO luna_trials(community,started,goal,action,advice,baseline,since,automatic)
+                  VALUES(?,?,?,?,?,?,?,?)''', (gid,today.isoformat(),state['profile']['goal'],
+                                           state['action'],state['advice'],state['baseline'],since,automatic))
+
+
+def cancel(db,gid,trial_id,today):
+    cursor = db.execute("DELETE FROM luna_trials WHERE community=? AND id=? AND status='active'",(gid,trial_id))
+    if cursor.rowcount:
+        db.execute('INSERT OR REPLACE INTO luna_pause VALUES(?,?)',(gid,(today+timedelta(days=7)).isoformat()))
+
+
+def auto_start(db,gid,state,today,history):
+    if state['baseline'] is None or any(t['status']=='active' for t in state['log']):
+        return
+    if db.execute('SELECT 1 FROM luna_pause WHERE community=? AND resume>?',(gid,today.isoformat())).fetchone():
+        return
+    goal = state['profile']['goal']
+    sources = tracking.sources(db,gid)
+    now = datetime.now(tracking.MSK).timestamp()
+    for kind in ('wall', 'members' if goal=='growth' else 'stats'):
+        source = sources.get(kind)
+        if not source or source['failed'] or not source['stamp'] or now-source['stamp'] > 7200:
+            return
+    code = choose_action(goal,state['log'],AUTO[goal])
+    start(db,gid,dict(state,action=code,advice=OBSERVABLE[code]),today,automatic=True)
+    state['log'] = trials(db,gid,history,today)

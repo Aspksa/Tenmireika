@@ -9,6 +9,7 @@ import tempfile
 import time
 
 import luna_lab as lab
+import luna_tracking
 
 # Periods are measured from successful completion. Failed tasks have their own backoff.
 PERIODS = dict(members=3600, wall=900, stats=3600, audience=86400, analyze=21600,
@@ -136,11 +137,12 @@ def build(db,gid,today,report,sizes,kind):
                     checked.append(dict(metric=metric,days=horizon,target=target,predicted=p['estimate'],
                                         actual=round(actual[-1],2), error=round(abs(actual[-1]-p['estimate']),2)))
                     break
-    tests = [lab.experiment(posts,k) for k in ('emoji','hashtags')]
+    measurements, comparable = luna_tracking.measurements(db,gid,int(time.time()))
+    tests = [lab.experiment(comparable,k) for k in ('emoji','hashtags')]
     earlier = db.execute('SELECT payload FROM lab_runs WHERE gid=? AND day<? ORDER BY day DESC LIMIT 1',
                          (gid,today.isoformat())).fetchone()
-    if earlier:
-        prior_run = json.loads(earlier[0])
+    prior_run = json.loads(earlier[0]) if earlier else {}
+    if 'measurements' in prior_run:
         for current in tests:
             for prior in prior_run['tests']:
                 if current['feature']!=prior['feature'] or not prior['signal']:
@@ -150,7 +152,7 @@ def build(db,gid,today,report,sizes,kind):
                 elif (prior['wins']>prior['pairs']/2)!=(current['wins']>current['pairs']/2):
                     current['change'] = 'Направление связи изменилось.'
     manager = report['manager']
-    completed = [t for t in manager['log'] if t['actual'] is not None]
+    completed = [t for t in manager['log'] if t['status']=='verified']
     rates = [r for f in features['features'].get('format',[]) if (r:=lab.success(posts,f['label']))]
     gaps = [dict(key=k,missing=30-sum(k in history.get((today-timedelta(days=i)).isoformat(),{})
                                     for i in range(0 if k=='members' else 1,30 if k=='members' else 31)))
@@ -158,7 +160,7 @@ def build(db,gid,today,report,sizes,kind):
     tone = report['wall'].get('tone',{})
     state = dict(day=today.isoformat(), features=features, audience=lab.audience_changes(report['samples']),
                  tone=tone, wallDay=report['wall'].get('day'), peers=peers, tests=tests, models=models,
-                 changes=changes, checked=checked, rates=rates, gaps=gaps,
+                 changes=changes, checked=checked, rates=rates, gaps=gaps,measurements=measurements,
                  trialCount=len(completed), wins=sum(t['actual']>t['baseline'] for t in completed),
                  plan=lab.plan(report,features,peers,models,tests))
     db.execute('INSERT OR REPLACE INTO lab_runs VALUES(?,?,?,?)',
@@ -185,5 +187,6 @@ def status(db,gid):
                             points=min(30,run['models']['members']['series'])))
     backup_day = db.execute("SELECT max(stamp) FROM lab_events WHERE gid=0 AND status='ok'").fetchone()[0]
     return dict(enabled=bool(row and row[0]),jobs=jobs,events=events,latest=latest,
+                sources=luna_tracking.sources(db,gid),
                 history=history[::-1],backup=backup_day,
                 groups=db.execute('SELECT count(DISTINCT gid) FROM lab_runs').fetchone()[0])

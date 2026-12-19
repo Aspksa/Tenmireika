@@ -50,7 +50,7 @@ class ManagerTests(unittest.TestCase):
             self.vk.handle(dict(action='connect',key='g1'))
         self.assertEqual(self.report()['profile'],luna_manager.DEFAULT)
 
-    def test_measure_and_adapt(self):
+    def test_measure_without_evidence_does_not_penalize(self):
         with self.assertRaises(VKError):
             self.start()
         self.vk.analytics.record(1, 'members', {self.day(-7):{'members':490}})
@@ -64,7 +64,8 @@ class ManagerTests(unittest.TestCase):
             self.vk = Community(self.path)
             result = self.report()
             self.assertEqual(result['log'][0]['actual'],-5)
-            self.assertNotEqual(result['action'],start['action'])
+            self.assertEqual(result['log'][0]['status'],'unverified')
+            self.assertEqual(result['action'],start['action'])
             self.assertFalse(self.report(2)['log'])
             self.assertEqual(self.report(2)['action'],start['action'])
 

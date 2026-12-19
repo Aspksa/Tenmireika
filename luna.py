@@ -2,6 +2,7 @@
 import json
 import re
 import sqlite3
+import time
 from collections import Counter
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
@@ -9,6 +10,7 @@ from statistics import mean
 
 import luna_manager
 import luna_store
+import luna_tracking
 
 MSK = timezone(timedelta(hours=3))
 TOPICS = {
@@ -175,11 +177,17 @@ class Analytics:
                 PRIMARY KEY (community, day, category))""")
             luna_manager.initialize(db)
             luna_store.initialize(db)
+            luna_tracking.initialize(db)
 
-    def record(self, group_id, category, rows):
+    def failed(self, group_id, category):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            luna_tracking.failed(db,group_id,category,int(time.time()))
+
+    def record(self, group_id, category, rows, *, observed=None):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.executemany('INSERT OR REPLACE INTO observations VALUES(?,?,?,?)',
                            [(group_id, day, category, json.dumps(row)) for day, row in rows.items()])
+            luna_tracking.record(db,group_id,category,rows,int(time.time()) if observed is None else observed)
 
             if category == 'members' and today().isoformat() in rows:
                 self._predict(db, group_id)
@@ -198,7 +206,7 @@ class Analytics:
         db.executemany('INSERT OR REPLACE INTO luna_predictions VALUES(?,?,?,?)',
                        [(gid,issued,p['date'],p['estimate']) for p in estimates])
 
-    def _manage(self, group, request, history, samples):
+    def _manage(self, group, request, history, samples, auto=False):
         gid = group['id']
         action = request['action']
         day = today()
@@ -210,10 +218,11 @@ class Analytics:
                 trial_id = request.get('trial')
                 if type(trial_id) is not int or not 0 < trial_id < 2**63:
                     raise ValueError
-                db.execute('DELETE FROM luna_trials WHERE community=? AND id=? AND actual IS NULL',
-                           (gid,trial_id))
+                luna_manager.cancel(db,gid,trial_id,day)
             state = luna_manager.strategy(db,gid,history,samples,day,names)
-            if action == 'lunaStart':
+            if auto:
+                luna_manager.auto_start(db,gid,state,day,history)
+            elif action == 'lunaStart':
                 if (request.get('advice') != state['advice'] or request.get('goal') != state['profile']['goal']
                         or request.get('baseline') != state['baseline'] or request.get('today') != day.isoformat()):
                     raise ValueError
@@ -254,7 +263,7 @@ class Analytics:
                     history.setdefault(day, {}).update(json.loads(payload))
         return history, samples[-2:], wall
 
-    def report(self, group_id, *, group=None, request=None):
+    def report(self, group_id, *, group=None, request=None, auto=False):
         import vk_insights
         history, samples, wall = self.records(group_id)
         models = {}
@@ -270,7 +279,7 @@ class Analytics:
                 'digests': [vk_insights.digest(history, n) for n in (1, 7)], 'today': today().isoformat()}
 
         if group is not None:
-            result['manager'] = self._manage(group, request, history, samples)
+            result['manager'] = self._manage(group, request, history, samples, auto)
         return result
 
     def forget(self, group_id):
@@ -278,3 +287,4 @@ class Analytics:
             db.execute('DELETE FROM observations WHERE community=?', (group_id,))
             luna_manager.forget(db,group_id)
             luna_store.forget(db,group_id)
+            luna_tracking.forget(db,group_id)

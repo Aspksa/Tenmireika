@@ -79,6 +79,23 @@ function showModels(run) {
   if (!run.changes.length) changes.append(element('p','Смены метода при последнем расчёте нет.'));
 }
 function showContent(run) {
+  if (run.measurements) {
+    const {counts,recent} = run.measurements;
+    const ages = [1,6,24,72];
+    const block = labBlock('Первые трое суток','Первый замер в течение 30 минут после каждого срока. '+
+      'Число замеров за год по возрасту поста — '+ages.map(h=>h+' ч · '+counts[h]).join(', ')+'.');
+    if (recent.length) {
+      block.append(element('p','Последние отслеживаемые посты. В ячейках — просмотры и фактический возраст в минутах. '+
+        'В конце — реакции на 100 подписчиков и на 100 охваченных через сутки. Прочерк означает отсутствие данных.'));
+      block.append(table(['Пост',...ages.map(h=>h+' ч'),'ER, %','На 100 охвата'],recent.map(post=>{
+        const daily = post.points[24];
+        return ['№ '+post.id,...ages.map(h=>{
+          const point = post.points[h];
+          return point ? vkNumber(point.views)+' · '+point.age+' мин' : '—';
+        }),vkNumber(daily?.er),vkNumber(daily?.perReach)];
+      })));
+    } else block.append(element('p','Первые замеры появятся после загрузки свежих публикаций.'));
+  }
   const f = run.features;
   const box = labBlock('Что работает в публикациях','За 365 полных дней · '+f.measured+' постов с ER из '+f.count+
     '. Используется последний снимок каждого поста. Показаны категории от двух постов.');
@@ -104,7 +121,9 @@ function showContent(run) {
   if (Object.keys(tone).length) audience.append(element('p','Комментарии · позитивных '+(tone.positive||0)+', негативных '+(tone.negative||0)+', без оценки '+(tone.mixed||0)+'.'));
 }
 function showExperiments(run) {
-  labBlock('Проверка гипотез','Пары постов одной темы, формата и времени суток в пределах 30 дней. Сравнение по ER. Без случайного распределения нельзя доказать причинность.');
+  labBlock('Проверка гипотез','Пары постов одной темы, формата и времени суток в пределах 30 дней. '+
+    (run.measurements ? 'Сравниваем ER в возрасте от 24 до 24,5 часа.' : 'Архивный расчёт без учёта возраста.')+
+    ' Без случайного распределения нельзя доказать причинность.');
   for (const t of run.tests) {
     const box = labBlock(traits[t.feature]+' и вовлечённость',
       'A — признак отсутствует. B — присутствует. Сравните две версии материала, оставив остальные условия одинаковыми.');
@@ -121,6 +140,18 @@ function showExperiments(run) {
 }
 function showSystem() {
   const s = labState;
+  const freshness = labBlock('Свежесть данных','Дата покрытия и время последнего успешного сбора. Пропуски не считаются нулями.');
+  freshness.append(table(['Источник','Обновлено','Данные по','Состояние'],['members','wall','stats'].map(kind=>{
+    const src = s.sources[kind];
+    const notes = [];
+    if (s.enabled && !s.key && kind!=='members') notes.push('Нужен ключ');
+    if (src?.failed) notes.push('Ошибка сбора');
+    if (!src?.stamp) notes.push('Нет замеров');
+    else if (Date.now()/1000-src.stamp>7200) notes.push('Старше 2 часов');
+    if (src?.partial) notes.push('Частичные данные');
+    if (src?.missing) notes.push(kind==='wall' ? 'Вне выборки постов — '+src.missing : 'Пропущено дней из 7 — '+src.missing);
+    return [taskLabels[kind],labTime(src?.stamp),src?.covered ? vkDate(src.covered) : '—',notes.join(' · ') || 'Получены'];
+  })));
   const health = labBlock('Сервер','Процесс Python · CPU '+vkNumber(s.cpu)+'% · память '+vkNumber(s.memory)+' МБ · база '+vkNumber(s.dbSize/1048576)+' МБ. Последняя проверенная резервная копия — '+labTime(s.backup)+'.');
   if (s.latest) health.append(table(['Источник','Пропуски за 30 дней'],s.latest.gaps.map(g=>[modelNames[g.key],g.missing])));
   const schedule = labBlock('Расписание','После ошибок сервер повторяет запрос с увеличенной задержкой. Задания выполняются по очереди.');
@@ -166,7 +197,7 @@ function renderLab(s) {
   const run = s.latest;
   cards($('labMetrics'),[['Обучено групп',s.groups],['Постов группы',run?.features.count ?? '—'],
     ['Гипотез со связью',run ? run.tests.filter(t=>t.signal).length+' / '+run.tests.length:'—'],
-    ['Успешных советов',run?.trialCount ? run.wins+' / '+run.trialCount : '—']]);
+    ['Улучшений при проверке',run?.measurements && run.trialCount ? run.wins+' / '+run.trialCount : '—']]);
   if (!prior || prior.latest?.stamp!==run?.stamp || labView==='system') showLabView();
   const failed = s.events.find((e,i)=>e.status==='error' &&
     (e.kind==='manual' || (s.enabled && (s.key || !['wall','stats'].includes(e.kind)))) &&

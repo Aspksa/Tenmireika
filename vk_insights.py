@@ -44,7 +44,8 @@ def publications(items, gid, members):
         if when.date() > luna.today():
             continue
         media = item.get('attachments')
-        kinds = [a.get('type') for a in media if isinstance(a, dict)] if isinstance(media, list) else []
+        media = [a for a in media if isinstance(a,dict)] if isinstance(media,list) else []
+        kinds = [a.get('type') for a in media]
         fmt = ('Видео' if 'video' in kinds else 'Фото' if 'photo' in kinds
                else 'Другое' if kinds else 'Текст')
         text = item.get('text')
@@ -54,7 +55,13 @@ def publications(items, gid, members):
                     else 'Отдельная строка' if '\n' in text and len(first)<=100 else 'Без заголовка')
         tags = [label for label, pattern in luna.TOPICS.items()
                 if isinstance(text, str) and re.search(pattern, text.lower())]
-        post = {'id': pid, 'day': when.date().isoformat(), 'hour': when.hour, 'time': when.strftime('%H:%M'),
+        # Extract observable signals here, before discarding the text and poll answers.
+        part = re.match(r'^(?:часть|выпуск)\s*№?\s*([123])\b', first, re.I)
+        choice = any(a.get('type')=='poll' and isinstance(a.get('poll'),dict)
+                     and isinstance(a['poll'].get('answers'),list) and len(a['poll']['answers'])==2 for a in media)
+        post = {'id': pid, 'published':stamp, 'day': when.date().isoformat(), 'hour': when.hour, 'time': when.strftime('%H:%M'),
+                'part':int(part[1]) if part else None, 'choice':choice,
+                'share':bool(re.search(r'\b(?:поделитесь\s+(?:постом|записью)|сделайте\s+репост)\b',text,re.I)),
                 'weekday': when.weekday(), 'format': fmt, 'topics': tags,
                 'length': 'До 200 знаков' if len(text)<200 else '200–799 знаков' if len(text)<800 else 'От 800 знаков',
                 'headline': headline, 'slot': f'{when.hour//4*4:02}–{when.hour//4*4+3:02} ч',

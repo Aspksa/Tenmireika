@@ -6,6 +6,7 @@ import time
 
 import luna
 import luna_store as store
+import luna_tracking
 
 
 def memory_mb():
@@ -158,7 +159,8 @@ class Worker:
                     rows = result if kind=='stats' else {luna.today().isoformat():result}
                     host.analytics.record(gid,kind,rows)
                 else:
-                    report = host._report(group,{'action':'report'})
+                    report = host.analytics.report(gid,group=group,request={'action':'report'},
+                                                   auto=not manual and bool(user_key))
                     sizes = {i:g[0].get('members') for i,g in host.groups.items()}
                     with closing(sqlite3.connect(self.path)) as db,db:
                         run = store.build(db,gid,luna.today(),report,sizes,kind)
@@ -176,6 +178,8 @@ class Worker:
                 if (status!='cancelled' and gid in host.groups and not host.stopped.is_set()
                         and generation==self.generation.get(gid,0)):
                     with closing(sqlite3.connect(self.path)) as db,db:
+                        if status=='error' and kind in ('members','stats','wall'):
+                            luna_tracking.failed(db,gid,kind,int(time.time()))
                         for task in kinds:
                             store.finish(db,gid,task,status,detail)
                     self.last = dict(id=gid,kind=kind,stamp=int(time.time()),status=status,signal=signal)

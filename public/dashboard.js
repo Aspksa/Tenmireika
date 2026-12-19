@@ -310,7 +310,7 @@ function drawDashboard(report) {
   const topic = report.manager.topic;
   const format = report.manager.preferred;
   const plan = $('planBody');
-  const active = report.manager.log.find(t=>t.actual==null);
+  const active = report.manager.log.find(t=>t.status==='active');
   plan.replaceChildren(element('p',active ? 'Идёт проверка. '+active.advice : report.manager.advice));
   if (best.negative) plan.append(element('p','В выборке преобладают негативные сигналы. Проверьте жалобы и подготовьте ответы.'));
   if (report.digests[1].delta < 0) plan.append(element('p','Аудитория сократилась. Сопоставьте дни выходов со сменой тем и частотой постов.'));

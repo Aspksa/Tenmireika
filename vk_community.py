@@ -320,9 +320,13 @@ class Community:
                 self.analytics.forget(gid)
                 return self._summary()
             if action == 'refresh':
-                updated = group_info(key)
-                if updated['id'] != gid:
-                    raise VKError('ВК вернул другую группу.')
+                try:
+                    updated = group_info(key)
+                    if updated['id'] != gid or updated['members'] is None:
+                        raise VKError('ВК не вернул число участников выбранной группы.')
+                except VKError:
+                    self.analytics.failed(gid,'members')
+                    raise
                 return self._store(updated, key)
             if action == 'unread':
                 result = request_vk('messages.getConversations', key, filter='unread', count=1)
@@ -335,13 +339,23 @@ class Community:
                 sample = member_sample(key, gid)
                 self.analytics.record(gid, 'audience', {luna.today().isoformat(): sample})
             elif action == 'statistics':
-                periods = stats(token(data.get('userKey')), gid)
+                try:
+                    periods = stats(token(data.get('userKey')), gid)
+                except VKError:
+                    self.analytics.failed(gid,'stats')
+                    raise
                 self.analytics.record(gid, 'stats', periods)
             elif action != 'report':
                 raise ValueError
             if action != 'wall':
                 return self._report(group, data)
-        wall = wall_sample(token(data.get('userKey')), gid, group.get('members'))
+        try:
+            wall = wall_sample(token(data.get('userKey')), gid, group.get('members'))
+        except VKError:
+            with self.lock:
+                if self.groups.get(gid) is entry:
+                    self.analytics.failed(gid,'wall')
+            raise
         with self.lock:
             if self.groups.get(gid) is not entry:
                 raise VKError('Подключение изменилось. Повторите загрузку.')
