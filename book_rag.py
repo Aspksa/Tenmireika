@@ -4,6 +4,7 @@ No downloads or embeddings API. TF–IDF is fitted on bounded passages from this
 only, and a compact literary concept lexicon supplements Russian word forms.
 """
 from collections import Counter
+from itertools import islice
 import math
 import re
 
@@ -20,7 +21,7 @@ CONCEPTS = {
     'portal': r'\b(?:портал\w*|туннел\w*|тоннел\w*|телепорт\w*|пространствен\w*\s+переход\w*)\b',
     'trust': r'\b(?:довер\w*|положиться|открыл\w*\s+душу|поверил\w*)\b',
     'injury': r'\b(?:ранен\w*|ранами|раны|увечь\w*|кровоточ\w*)\b',
-    'depart': r'\b(?:уеха\w*|ушл\w*|уход\w*|сбеж\w*|покину\w*)\b',
+    'depart': r'\b(?:уеха\w*|ушел|ушл\w*|уход\w*|сбеж\w*|покину\w*)\b',
     'reveal': r'\b(?:призна\w*|выдал\w*\s+тайн\w*|рассказ\w*\s+правд\w*|раскрыл\w*)\b',
 }
 PATTERNS = {name:re.compile(expr) for name,expr in CONCEPTS.items()}
@@ -32,6 +33,38 @@ _NEGATED_DEFIANCE = re.compile(
     r'\bне\s+(?:(?:ст[ао]л\w*|мог\w*|смог\w*|осмел\w*|посме\w*|решил\w*|захот\w*)\s+)?'
     r'(?:ослуш\w*|воспротив\w*|переч\w*|возраз\w*|пош\w*\s+против)\b')
 
+# These patterns find possible evidence, not plot facts. Verbs are limited to
+# observed forms; infinitives and most suppositions are not useful evidence.
+_INDIRECT = {
+    'defiance': re.compile(
+        r'\b(?:не\s+поклони(?:лась|лся|лись)|не\s+склони(?:ла|л|ли)\s+голову|'
+        r'отказа(?:лась|лся|лись)\s+(?:выполнять|исполнять|подчиниться))\b'),
+    'reveal': re.compile(
+        r'\b(?:выдала|выдал|выдали)\s+(?:себя|его|ее)\s+с\s+головой\b|'
+        r'\b(?:проговорилась|проговорился|проговорились|сболтнула|сболтнул|сболтнули)\b'),
+    'depart': re.compile(
+        r'\b(?:вышла|вышел|вышли)\s+(?:из\s+зала|за\s+ворота)\b|'
+        r'\b(?:захлопнула|захлопнул|захлопнули)\s+дверь\s+за\s+собой\b'),
+}
+_HYPOTHETICAL = re.compile(
+    r'\b(?:если|хотел\w*|мечтал\w*|боял\w*|пообещал\w*|кажется|возможно|'
+    r'показал(?:ось|ся|ась))\b|(?<!\w)бы(?!\w)')
+_NO_REVEAL = re.compile(r'\bне\s+(?:(?:ст[ао]л\w*|мог\w*|смог\w*)\s+)?(?:проговор\w*|сболтн\w*|выда\w*)\b')
+_NO_DEPART = re.compile(r'\bне\s+(?:(?:ст[ао]л\w*|мог\w*|смог\w*)\s+)?(?:выш\w*|захлопн\w*)\b')
+
+
+def indirect_events(text):
+    found=set()
+    for sentence in re.split(r'[.!?…;]+', text):
+        if _HYPOTHETICAL.search(sentence):
+            continue
+        for event, pattern in _INDIRECT.items():
+            cleared = (_NO_REVEAL.sub(' ', sentence) if event=='reveal' else
+                       _NO_DEPART.sub(' ', sentence) if event=='depart' else sentence)
+            if pattern.search(cleared):
+                found.add(event)
+    return found
+
 
 def concepts(text):
     found={name for name,pattern in PATTERNS.items() if name!='defiance' and pattern.search(text)}
@@ -40,8 +73,8 @@ def concepts(text):
     return found
 
 
-def passages(text):
-    for block in re.split(r'\n\s*\n',text[:26000]):
+def passages(text, cut=26000):
+    for block in re.split(r'\n\s*\n',text[:cut]):
         # A long paragraph is windowed at word boundaries; keep the quote verbatim.
         block=block.strip()
         offset=0
@@ -67,7 +100,48 @@ def graph_anchors(graph, cue):
     return out
 
 
-def rank(current, cue, graph=None, limit=4):
+def search_window(parts, chronological, limit):
+    if len(parts)<=limit:
+        return parts
+    if chronological:
+        # Keep the earliest half, then sample the rest rather than silently
+        # treating an arbitrary chapter range as the entire book.
+        fixed=limit//2
+        tail=parts[fixed:]
+        return parts[:fixed]+sample_parts(tail,limit-fixed)
+    fixed=limit//2
+    return sample_parts(parts[:-fixed],limit-fixed)+parts[-fixed:]
+
+
+def sample_parts(parts, count):
+    if count<=0:
+        return []
+    if len(parts)<=count:
+        return parts
+    if count==1:
+        return parts[:1]
+    return [parts[i*(len(parts)-1)//(count-1)] for i in range(count)]
+
+
+def excerpts(parts, spread, report=None):
+    if not spread:
+        for part in reversed(parts):
+            for quote in passages(part['text']):
+                yield part, quote
+        return
+    # Allocate coverage across parts before favoring the latest text. Include
+    # the end of long parts; a large recent chapter cannot consume all slots.
+    quota=max(1,MAX_PASSAGES//max(1,len(parts)))
+    for part in parts:
+        quotes=list(passages(part['text'],cut=None))
+        if report is not None and len(quotes)>quota:
+            report['sampled']=True
+        # Sample in manuscript order so the first and last passages survive.
+        for quote in sample_parts(quotes,quota):
+            yield part, quote
+
+
+def rank(current, cue, graph=None, limit=4, *, spread=False, report=None):
     cue=scene_memory.norm(cue)
     terms=scene_memory.words(cue)
     semantic=concepts(cue)
@@ -82,22 +156,23 @@ def rank(current, cue, graph=None, limit=4):
     corpus=[]
     df=Counter()
     scanned=0
-    for part in reversed(parts):
-        for quote in passages(part['text']):
-            if scanned>=MAX_PASSAGES:
-                break
-            scanned+=1
-            normal=scene_memory.norm(quote)
-            kw=set(terms).intersection(scene_memory.words(normal))
-            meaning=semantic & concepts(normal) if semantic else set()
-            df.update(kw)
-            if kw or meaning or part['id'] in anchors:
-                corpus.append((part,quote,kw,meaning))
+    for part,quote in islice(excerpts(parts,spread,report),MAX_PASSAGES):
+        scanned+=1
+        normal=scene_memory.norm(quote)
+        kw=set(terms).intersection(scene_memory.words(normal))
+        meaning=semantic & concepts(normal) if semantic else set()
+        inferred=(semantic & indirect_events(normal))-meaning if spread and semantic & _INDIRECT.keys() and (semantic & _ROLES)<=meaning else set()
+        df.update(kw)
+        if kw or meaning or inferred or part['id'] in anchors:
+            corpus.append((part,quote,kw,meaning,inferred))
     n=max(1,scanned)
     result={}
-    for part,quote,kw,meaning in corpus:
+    for part,quote,kw,meaning,inferred in corpus:
         edge=anchors.get(part['id'])
-        score=sum(1+math.log((n+1)/(df[k]+1)) for k in kw)+3.5*len(meaning)
+        score=sum(1+math.log((n+1)/(df[k]+1)) for k in kw)+3.5*len(meaning)+2.8*len(inferred)
+        if spread and (meaning-_ROLES or inferred):
+            # Put evidence of the action ahead of mere co-occurrence of names.
+            score+=6
         if edge:
             score+=1.3
         mode='semantic' if meaning and not kw else 'hybrid' if meaning else 'lexical' if kw else 'graph'
@@ -106,6 +181,9 @@ def rank(current, cue, graph=None, limit=4):
             why.append('Слова задания: '+', '.join(terms[k] for k in terms if k in kw)[:130])
         if meaning:
             why.append('Смысловое совпадение по локальному словарю')
+        if inferred:
+            mode='indirect'
+            why.append('Возможное совпадение по поступку, не подтверждение события')
         if edge:
             why.append('Связь в каноне: '+str(edge.get('label',''))[:100])
         # Do not choose an arbitrary manuscript quote solely because a fact belongs
@@ -141,8 +219,9 @@ def search(current, query, graph=None):
         return dict(references=[],uncertain=True,message='Укажи героя, предмет или событие для поиска.')
     parts=current['parts']
     limit=MAX_PARTS
-    window=parts[:limit] if chronological else parts[-limit:]
-    rows=rank(dict(current,parts=window),cue,graph,limit=20)
+    window=search_window(parts,chronological,limit)
+    report={}
+    rows=rank(dict(current,parts=window),cue,graph,limit=20,spread=True,report=report)
     terms=set(scene_memory.words(cue))
     meanings=concepts(cue)
     event=meanings-_ROLES
@@ -151,22 +230,29 @@ def search(current, query, graph=None):
         overlap=terms & scene_memory.words(evidence).keys()
         shared=meanings & concepts(evidence)
         if event:
-            return bool(event & shared) and bool(overlap or shared & _ROLES)
+            if event & shared and (overlap or shared & _ROLES):
+                return True
+            return bool(event & indirect_events(evidence) and meanings & _ROLES and
+                        (meanings & _ROLES) <= shared and ref.get('kind')=='memory')
         return bool(len(overlap)>=2 or (len(terms)==1 and overlap) or (overlap and shared))
     strong = [ref for ref in rows if support(ref)]
     if chronological:
         strong.sort(key=lambda row:(row['chapter'],row['partId']))
     refs=(strong or rows)[:5]
+    indirect_only=bool(strong and refs and all(ref['match']=='indirect' for ref in refs))
     if not refs:
         msg='Подходящего источника не найдено. Попробуй имя, предмет или конкретное действие.'
     elif not strong:
         msg='Есть похожие места, но совпадение слабое. Открой отрывок и проверь сам.'
+    elif indirect_only:
+        msg='Нашлись косвенные признаки. Проверь отрывки: они не доказывают событие.'
+        if chronological:
+            msg+=' Поиск не доказывает, что это первое событие.'
     elif chronological:
         msg='Ранние совпадения среди найденных отрывков. Поиск не доказывает, что это первое событие.'
     else:
         msg='Найденные отрывки, не вывод о сюжете.'
-    bounded = len(parts)>limit or sum(len(p['text']) for p in window)>MAX_PASSAGES*350 or any(
-        len(p['text'])>26000 for p in window)
+    bounded = len(parts)>limit or report.get('sampled',False)
     if bounded:
         msg+=' Поиск ограничен размером подборки.'
-    return dict(references=refs,uncertain=not bool(strong),message=msg,chronological=chronological,bounded=bounded)
+    return dict(references=refs,uncertain=not strong or indirect_only,message=msg,chronological=chronological,bounded=bounded)

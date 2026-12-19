@@ -313,3 +313,34 @@ class BookWorkshop(unittest.TestCase):
         self.assertEqual(state['draft']['text'],text)
         self.assertEqual(state['parts'],source['parts'])
         self.assertEqual(state['canon'],source['canon'])
+
+    @patch('server.build_opener')
+    def test_cloud_limit_and_invalid_format_have_distinct_errors_and_keep_draft(self, opener):
+        from io import BytesIO
+
+        ident=self.request('create',title='Ночь')["book"]["id"]
+        saved=self.request('save',id=ident,text='Ручная сцена, которую нельзя потерять.')
+        revision=saved['draft']['revision']
+        payload=dict(id=ident,revision=revision,prompt='Перепиши сцену.')
+        preview=self.request('scenePreview',**payload)
+        cloud=opener.return_value.open
+        cloud.assert_not_called()
+        def upstream(reason, content):
+            return BytesIO(json.dumps({'choices':[{'finish_reason':reason,
+                                     'message':{'content':content}}]}).encode())
+        cloud.side_effect=[
+            upstream('length','{"text":"Недописанная сцена'),
+            upstream('max_tokens','{"text":"Даже закрытый JSON при сигнале лимита"}'),
+            upstream('stop','Просто текст без JSON.'),
+            upstream('stop','{"text":"Целая сцена."}'),
+        ]
+        for count, message in [(1,'лимите ответа'),(2,'лимите ответа'),(3,'в нужном формате')]:
+            result=self.request('generate',**payload,token=preview['token'],cloud=True,status=502)
+            self.assertIn(message,result['error'])
+            self.assertNotIn('Недописанная',result['error'])
+            self.assertEqual(self.request('get',id=ident),saved)
+            self.assertEqual(cloud.call_count,count)
+        result=self.request('generate',**payload,token=preview['token'],cloud=True)
+        self.assertEqual(result['draft']['text'],'Целая сцена.')
+        self.assertEqual(cloud.call_count,4)
+        self.assertEqual(result['parts'],[])

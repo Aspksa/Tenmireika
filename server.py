@@ -197,7 +197,7 @@ def chat_models():
     raise ClientError(502, 'Каталог Cloud.ru недоступен. Можно указать модель вручную.')
 
 
-def completion(key, model, messages, max_tokens=2048):
+def completion(key, model, messages, max_tokens=2048, *, require_complete=False):
     payload = {'model': model, 'messages': messages, 'max_tokens': max_tokens, 'stream': False}
     request = Request(ENDPOINT, json.dumps(payload).encode(), headers={
         'Content-Type': 'application/json',
@@ -206,7 +206,11 @@ def completion(key, model, messages, max_tokens=2048):
     try:
         with build_opener(NoRedirect).open(request, timeout=90) as response:
             result = json.load(response)
-        text = result['choices'][0]['message']['content']
+        choice = result['choices'][0]
+        if require_complete and isinstance(choice, dict) and choice.get('finish_reason') in ('length', 'max_tokens'):
+            raise ClientError(502, 'Модель остановилась на лимите ответа. Черновик сохранён как был. '
+                              'Сократите задание или разбейте сцену на части, затем заново подтвердите запрос.')
+        text = choice['message']['content']
         if not isinstance(text, str) or not text.strip():
             raise ValueError
         return text.strip()
@@ -360,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
             if path == '/api/books':
                 key, model = self.server.settings.snapshot()
-                write_scene = (lambda messages: completion(key,model,messages,max_tokens=5500)) if key else None
+                write_scene = (lambda messages: completion(key,model,messages,max_tokens=5500,require_complete=True)) if key else None
                 with closing(sqlite3.connect(self.server.database)) as db:
                     if isinstance(data,dict) and str(data.get('action','')).startswith('editor'):
                         review = (lambda messages: completion(key,model,messages,max_tokens=2600)) if key else None
