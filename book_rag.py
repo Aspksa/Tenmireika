@@ -11,6 +11,9 @@ import scene_memory
 
 CONCEPTS = {
     'silence': r'\b(?:молч\w*|промолч\w*|умолк\w*|не\s+(?:осмел\w*|посме\w*|решил\w*)\s+(?:возраз\w*|ответ\w*|заговор\w*))\b',
+    'defiance': r'\b(?:ослуш\w*|воспротив\w*|переч\w*|возраз\w*|пош\w*\s+против|не\s+подчин\w*)\b',
+    'mother': r'\b(?:мать|матери|матерью|мам\w*)\b',
+    'daughter': r'\b(?:дочь|дочери|дочерью|дочк\w*)\b',
     'fear': r'\b(?:бо[яи]\w*|страх\w*|испуг\w*|опаса\w*|страш\w*|дрож\w*)\b',
     'oath': r'\b(?:клятв\w*|покля\w*|обещ\w*|зарок\w*)\b',
     'conceal': r'\b(?:скры\w*|спрят\w*|ута\w*|замаскир\w*|маскиров\w*)\b',
@@ -25,8 +28,16 @@ MAX_PARTS = 300
 MAX_PASSAGES = 4500
 
 
+_NEGATED_DEFIANCE = re.compile(
+    r'\bне\s+(?:(?:ст[ао]л\w*|мог\w*|смог\w*|осмел\w*|посме\w*|решил\w*|захот\w*)\s+)?'
+    r'(?:ослуш\w*|воспротив\w*|переч\w*|возраз\w*|пош\w*\s+против)\b')
+
+
 def concepts(text):
-    return {name for name,pattern in PATTERNS.items() if pattern.search(text)}
+    found={name for name,pattern in PATTERNS.items() if name!='defiance' and pattern.search(text)}
+    if PATTERNS['defiance'].search(_NEGATED_DEFIANCE.sub(' ',text)):
+        found.add('defiance')
+    return found
 
 
 def passages(text):
@@ -113,3 +124,49 @@ def rank(current, cue, graph=None, limit=4):
         if ref['partId'] not in result:
             result[ref['partId']]=(0.4,{**ref,'match':'lexical'})
     return [ref for _,ref in sorted(result.values(),key=lambda x:(x[0],x[1]['partId']),reverse=True)[:limit]]
+
+_QUERY_FILLER = re.compile(
+    r'\b(?:где|когда|найди|покажи|впервые|в\s+первый\s+раз|в\s+какой\s+сцене|'
+    r'в\s+какой\s+главе|первое\s+упоминание)\b')
+_FIRST = re.compile(r'\b(?:впервые|в\s+первый\s+раз|первое\s+упоминание)\b')
+_ROLES = {'mother','daughter'}
+
+
+def search(current, query, graph=None):
+    """Offer evidence, not a narrated answer, for an author's ordinary question."""
+    query = scene_memory.norm(query)
+    chronological = bool(_FIRST.search(query))
+    cue = ' '.join(_QUERY_FILLER.sub(' ',query).split())
+    if not cue:
+        return dict(references=[],uncertain=True,message='Укажи героя, предмет или событие для поиска.')
+    parts=current['parts']
+    limit=MAX_PARTS
+    window=parts[:limit] if chronological else parts[-limit:]
+    rows=rank(dict(current,parts=window),cue,graph,limit=20)
+    terms=set(scene_memory.words(cue))
+    meanings=concepts(cue)
+    event=meanings-_ROLES
+    def support(ref):
+        evidence=scene_memory.norm(ref.get('quote',''))
+        overlap=terms & scene_memory.words(evidence).keys()
+        shared=meanings & concepts(evidence)
+        if event:
+            return bool(event & shared) and bool(overlap or shared & _ROLES)
+        return bool(len(overlap)>=2 or (len(terms)==1 and overlap) or (overlap and shared))
+    strong = [ref for ref in rows if support(ref)]
+    if chronological:
+        strong.sort(key=lambda row:(row['chapter'],row['partId']))
+    refs=(strong or rows)[:5]
+    if not refs:
+        msg='Подходящего источника не найдено. Попробуй имя, предмет или конкретное действие.'
+    elif not strong:
+        msg='Есть похожие места, но совпадение слабое. Открой отрывок и проверь сам.'
+    elif chronological:
+        msg='Ранние совпадения среди найденных отрывков. Поиск не доказывает, что это первое событие.'
+    else:
+        msg='Найденные отрывки, не вывод о сюжете.'
+    bounded = len(parts)>limit or sum(len(p['text']) for p in window)>MAX_PASSAGES*350 or any(
+        len(p['text'])>26000 for p in window)
+    if bounded:
+        msg+=' Поиск ограничен размером подборки.'
+    return dict(references=refs,uncertain=not bool(strong),message=msg,chronological=chronological,bounded=bounded)

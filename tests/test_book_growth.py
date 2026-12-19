@@ -95,6 +95,41 @@ class BookGrowthTest(unittest.TestCase):
         self.assertEqual(growth.active_rules(self.db, 'a'), [])
         self.assertEqual(growth.state(self.db, 'b')['lessons'], [])
 
+    def test_observed_requires_enough_actual_inclusions_and_excludes_other_versions(self):
+        lesson = self.there_is_one_pending_lesson()
+        ident = lesson['id']
+        read = lambda: growth.state(self.db, 'a')['lessons'][0]['comparison']['observed']
+        self.assertIsNone(read())
+        self.generated('a', 2, EDITED)  # real pre-application absence
+        self.generated('b', 2, GENERATED, [ident])  # wrong book
+        growth.set_status(self.db, 'a', ident, 'activate')
+        self.generated('a', 4, EDITED, [ident])
+        self.assertIsNone(read())
+        self.generated('a', 5, GENERATED)  # no inclusion, even though activated
+        self.assertIsNone(read())
+        self.generated('a', 6, GENERATED, [ident])
+        growth.set_status(self.db, 'a', ident, 'undo')
+        self.generated('a', 7, GENERATED)
+        self.assertEqual(read(), {
+            'before': {'present': 2, 'total': 3},
+            'with_lesson': {'present': 1, 'total': 2},
+        })
+
+    def test_observed_windows_are_limited_and_use_first_application_cutoff(self):
+        lesson = self.there_is_one_pending_lesson()
+        ident = lesson['id']
+        for generation in range(4, 17):
+            self.generated('a', generation, EDITED)
+        growth.set_status(self.db, 'a', ident, 'activate')
+        for generation in range(17, 44, 2):
+            self.generated('a', generation, EDITED if generation < 21 else GENERATED, [ident])
+            self.generated('a', generation+1, EDITED)  # not counted in either period
+        comparison = growth.state(self.db, 'a')['lessons'][0]['comparison']['observed']
+        self.assertEqual(comparison, {
+            'before': {'present': 0, 'total': 12},
+            'with_lesson': {'present': 12, 'total': 12},
+        })
+
     def test_fixture_reports_phrase_count_not_quality_and_rolls_back(self):
         lesson = self.there_is_one_pending_lesson()
         comparison = lesson['comparison']

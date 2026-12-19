@@ -52,3 +52,17 @@
   margin-block-start: .45rem;
 }
 .brain-pick select { max-width: 100%; min-width: 0; }
+.brain-input {
+  display: grid;
+  gap: .3rem;
+  margin-block: .4rem;
+  min-width: 0;
+}
+.brain-input :is(input, select) { width: 100%; min-width: 0; max-width: 100%; }
+.brain-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  align-items: end;
+}
+.brain-search .brain-input { flex: 1 1 12rem; margin-block: .4rem 0; }

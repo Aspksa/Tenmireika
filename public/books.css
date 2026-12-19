@@ -217,3 +217,7 @@
   .books-guide { padding-inline:.3rem; }
   #booksRoom .books-guide > details > summary { padding-left:.35rem; }
 }
+
+#bookSceneContinuityList li { margin-block:.55rem; overflow-wrap:anywhere; }
+#bookSceneContinuityList li small { display:block; color:var(--book-muted); }
+#bookSceneContinuityList li button { margin-top:.28rem; }

@@ -173,6 +173,33 @@ def _comparison(phrase):
                       'Это проверка оборота, а не оценка качества прозы.')
 
 
+
+# Descriptive comparison of generated outputs only, not a causal A/B test.
+_OBSERVED_WINDOW = 12
+_OBSERVED_MIN = 2
+
+
+def _observed_comparison(db, ident, lesson, phrase, applications):
+    applied = applications[:_OBSERVED_WINDOW]
+    if len(applied) < _OBSERVED_MIN:
+        return None
+    # Anchor before the first actual inclusion, even if an author later
+    # disables/re-enables the lesson or the application list is truncated.
+    before = db.execute(
+        'SELECT g.phrases FROM book_growth_generations AS g WHERE g.novel=? AND g.generation < ('
+        'SELECT min(a.generation) FROM book_growth_applications AS a '
+        'JOIN book_growth_generations AS used ON used.novel=a.novel AND used.generation=a.generation '
+        'WHERE a.novel=? AND a.lesson=?) ORDER BY g.generation DESC LIMIT ?',
+        (ident, ident, lesson, _OBSERVED_WINDOW),
+    ).fetchall()
+    if len(before) < _OBSERVED_MIN:
+        return None
+    return dict(
+        before=dict(present=sum(phrase in json.loads(tags) for (tags,) in before), total=len(before)),
+        with_lesson=dict(present=sum(row['phrase_found'] for row in applied), total=len(applied)),
+    )
+
+
 def state(db, ident):
     lessons = []
     for lesson, phrase, status in db.execute(
@@ -187,8 +214,10 @@ def state(db, ident):
         outcome_sources=[dict(generation=gen,rating=rating) for gen,rating in db.execute(
             'SELECT generation,rating FROM book_growth_outcome_signals WHERE novel=? AND phrase=? '
             'ORDER BY generation DESC LIMIT 16',(ident,phrase))]
+        comparison = _comparison(phrase)
+        comparison['observed'] = _observed_comparison(db, ident, lesson, phrase, applications)
         lessons.append(dict(id=lesson, status=status, rule=_rule(phrase), phrase=phrase, sources=sources,
-                            applications=applications, outcome_sources=outcome_sources, comparison=_comparison(phrase)))
+                            applications=applications, outcome_sources=outcome_sources, comparison=comparison))
     ratings = [dict(generation=generation, rating=rating) for generation, rating in db.execute(
         'SELECT generation,rating FROM book_growth_feedback WHERE novel=? ORDER BY generation DESC LIMIT 30', (ident,))]
     return dict(lessons=lessons, feedback=ratings)

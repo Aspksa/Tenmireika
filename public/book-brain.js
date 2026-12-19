@@ -172,7 +172,7 @@
       if (ref.match && matchLabels[ref.match]) li.append(el('p',matchLabels[ref.match],'brain-hint'));
       if (ref.reason) li.append(el('p',ref.reason));
       if (ref.quote) {
-        const labels={fact:'Запись канона',aftermath:'Записанное последствие',draft_fact:'Черновой факт',draft_text:'Из черновика'};
+        const labels={fact:'Запись канона',accepted_fact:'Запись канона',aftermath:'Записанное последствие',draft_fact:'Черновой факт',draft_text:'Из черновика',accepted_text:'Из принятого текста',memory:'Из принятой части'};
         const source=labels[ref.sourceType || ref.kind];
         if (source) li.append(el('small',source));
         li.append(el('blockquote',ref.quote));
@@ -286,6 +286,216 @@
       content.append(details);
     }
   }
+  let continuity={next:null,timeline:null}, timelinePoint='', pairFilter='', searchQuery='', searchReport=null;
+  function continuityInput() {
+    const input=form();
+    const raw=view?.form?.().facts;
+    if (raw && typeof raw==='object' && !Array.isArray(raw)) input.facts=raw;
+    return input;
+  }
+  function loadContinuity(historical=false) {
+    const point=historical ? timelinePoint : '';
+    const [side,ident]=point ? point.split(':') : [];
+    const input=continuityInput();
+    return run('bookContinuity',{...input,before:ident ? Number(ident) : null,after:side==='after'},result=>{
+      continuity[ident ? 'timeline' : 'next']={result,input:JSON.stringify(input),point};
+    });
+  }
+  function warmContinuity() {
+    if (!view?.id || !anchor?.open || pending || error || view.busy) return;
+    if (mode==='graph' && expanded.has('continuity-timeline')) {
+      if (!(timelinePoint ? continuity.timeline?.point===timelinePoint : continuity.next)) loadContinuity(!!timelinePoint);
+    } else if (mode==='memory' && (expanded.has('continuity-threads') || expanded.has('continuity-check')) && !continuity.next) {
+      loadContinuity();
+    }
+  }
+  function newDisclosure(key,label,request) {
+    const details=expandable(key);
+    const prev=details.ontoggle;
+    details.ontoggle=()=>{
+      if (!details.isConnected) return;
+      prev?.();
+      if (details.open) request?.();
+    };
+    details.append(el('summary',label));
+    return details;
+  }
+  function typedSource(record) {
+    if (!record?.source?.partId) return null;
+    return {partId:record.source.partId,chapter:record.source.chapter,sourceType:record.source.sourceType};
+  }
+  function appendTypedSource(parent,record) {
+    if (!record?.source) return;
+    const link=openSource(typedSource(record),'К части, где записан факт');
+    if (link) {
+      if (record.source.label) parent.append(el('small','Запись канона: '+record.source.label));
+      parent.append(link);
+    }
+  }
+  function renderTimeline() {
+    const details=newDisclosure('continuity-timeline','Кто что знал · история отношений',warmContinuity);
+    const current=(timelinePoint ? continuity.timeline : continuity.next)?.result;
+    const parts=arr(current?.scenes || continuity.next?.result.scenes || view.parts);
+    const field=el('label','Момент истории','brain-input');
+    const select=el('select');
+    const option=el('option','Перед следующей сценой'); option.value=''; select.append(option);
+    for (const part of parts) {
+      const id=part.partId ?? part.id;
+      if (!Number.isSafeInteger(id) || id<1) continue;
+      for (const side of ['before','after']) {
+        const when=side==='before' ? 'До' : 'После';
+        const opt=el('option',when+' · гл. '+part.chapter+' · '+(part.title || 'часть'));
+        opt.value=side+':'+id; select.append(opt);
+      }
+    }
+    select.value=timelinePoint;
+    select.disabled=pending || !!view.busy;
+    select.onchange=()=>{
+      timelinePoint=select.value; pairFilter=''; error='';
+      render(false);
+      if (timelinePoint) loadContinuity(true);
+      else if (!continuity.next) loadContinuity();
+      findBrainInput('timeline')?.focus();
+    };
+    select.setAttribute('data-brain-input','timeline');
+    field.append(select); details.append(field);
+    if (!current) {
+      if (!pending) details.append(button(error ? 'Повторить' : 'Загрузить историю',()=>loadContinuity(!!timelinePoint),!!view.busy));
+      content.append(details); return;
+    }
+    // Never present a late response as covering the newly selected moment.
+    if (timelinePoint && continuity.timeline?.point!==timelinePoint) { content.append(details); return; }
+    const knowledge=arr(current.knowledge);
+    details.append(el('h4','Знания героев'));
+    if (!knowledge.length) details.append(el('p','Записей для этого момента пока нет.','brain-hint'));
+    else {
+      const list=el('ul','','brain-records');
+      for (const item of knowledge.slice(0,20)) {
+        const state=item.state==='unknown' ? 'не знает' : item.state==='known' ? 'знает' : '';
+        const li=el('li');
+        li.append(el('strong',[item.owner,state,item.topic].filter(Boolean).join(' · ') || item.key));
+        if (item.value) li.append(el('p',item.value));
+        appendTypedSource(li,item); list.append(li);
+      }
+      details.append(list);
+    }
+    const relations=arr(current.relations);
+    details.append(el('h4','Отношения'));
+    if (!relations.length) details.append(el('p','Подтверждённых отношений для этого момента нет.','brain-hint'));
+    else {
+      const keyFor=item=>JSON.stringify([item.from,item.to].sort());
+      const pairs=new Map(relations.map(item=>[keyFor(item),[item.from,item.to].sort().join(' и ')]));
+      if (pairs.size>1) {
+        const wrap=el('label','Пара героев','brain-input');
+        const pair=el('select');
+        const all=el('option','Все пары'); all.value=''; pair.append(all);
+        for (const [key,label] of pairs) {
+          const opt=el('option',label); opt.value=key; pair.append(opt);
+        }
+        pair.value=pairs.has(pairFilter) ? pairFilter : '';
+        pair.setAttribute('data-brain-input','pair');
+        pair.onchange=()=>{ pairFilter=pair.value; render(false); findBrainInput('pair')?.focus(); };
+        wrap.append(pair); details.append(wrap);
+      }
+      const list=el('ul','','brain-records');
+      const chosen=pairFilter && pairs.has(pairFilter) ? relations.filter(x=>keyFor(x)===pairFilter) : relations;
+      for (const item of chosen.slice(0,20)) {
+        const li=el('li');
+        li.append(el('strong',[item.from,item.to].filter(Boolean).join(' → ')));
+        if (item.label) li.append(el('p',item.label));
+        li.append(el('small',item.current ? 'Действовало в этот момент' : 'Прошлая версия'));
+        appendTypedSource(li,item); list.append(li);
+      }
+      details.append(list);
+    }
+    if (current.truncated || knowledge.length>20 || relations.length>20) {
+      details.append(el('p','Показана часть записей. Чтобы сузить список отношений, выберите пару.','brain-hint'));
+    }
+    content.append(details);
+  }
+  const findBrainInput = name=>content.querySelector('[data-brain-input="'+name+'"]');
+  function renderSearch() {
+    const details=newDisclosure('continuity-search','Поиск по роману');
+    const field=el('label','Вопрос о романе','brain-input');
+    const formEl=el('form','','brain-search');
+    const input=el('input'); input.type='search'; input.maxLength=500;
+    input.placeholder='Например: кто видел письмо?';
+    input.value=searchQuery;
+    input.setAttribute('data-brain-input','search');
+    const submit=button('Найти',null,pending || !!view.busy || !searchQuery.trim()); submit.type='submit';
+    input.oninput=()=>{ searchQuery=input.value; submit.disabled=pending || !!view.busy || !searchQuery.trim(); };
+    formEl.onsubmit=event=>{
+      event.preventDefault();
+      const query=searchQuery.trim();
+      if (pending || view.busy || !query) return;
+      run('bookSearch',{query},data=>{ searchReport={data,query}; });
+      findBrainInput('search')?.focus();
+    };
+    field.append(input); formEl.append(field,submit); details.append(formEl);
+    if (searchReport) {
+      const {data,query}=searchReport;
+      details.append(el('p','Запрос: '+query,'brain-hint'));
+      if (data.message) details.append(el('p',data.message,'brain-hint'));
+      else if (data.uncertain) details.append(el('p','Не могу ответить уверенно. Ниже только возможные источники.','brain-hint'));
+      refList(details,data.references,'Подходящих источников в этом романе не найдено.');
+    }
+    content.append(details);
+  }
+  function renderThreads() {
+    const details=newDisclosure('continuity-threads','Сюжетные линии',warmContinuity);
+    const all=continuity.next?.result?.threads;
+    if (!all) {
+      if (!pending) details.append(button(error ? 'Повторить' : 'Показать линии',()=>loadContinuity(),!!view.busy));
+    } else for (const [label,entries] of [
+      ['Открыты',arr(all.open)], ['Закрыты',arr(all.closed)]
+    ]) {
+      details.append(el('h4',label+(entries.length ? ' · '+entries.length : '')));
+      if (!entries.length) details.append(el('p','Нет записей.','brain-hint'));
+      else {
+        const list=el('ul','','brain-records');
+        for (const line of entries.slice(0,20)) {
+          const li=el('li',line.label);
+          for (const [tag,source] of [['Начало',line.opened],['Конец',line.closed]]) {
+            if (!source) continue;
+            const link=openSource({partId:source.partId,chapter:source.chapter},tag+' · к части');
+            if (link) li.append(link);
+          }
+          list.append(li);
+        }
+        details.append(list);
+      }
+    }
+    if (all && !arr(all.open).length && !arr(all.closed).length) details.append(el('p','Пример для канона: «Начало линии · Судьба письма: письмо исчезло», затем «Конец линии · Судьба письма: письмо найдено».','brain-hint'));
+    content.append(details);
+  }
+  function renderChecks() {
+    const details=newDisclosure('continuity-check','Проверка перед сценой',warmContinuity);
+    const data=continuity.next, stale=data && data.input!==JSON.stringify(continuityInput());
+    if (stale) details.append(el('p','Черновик изменился. Обновите проверку, чтобы увидеть актуальные замечания.','brain-hint'));
+    if (!data || stale) details.append(button(error ? 'Повторить' : 'Проверить',()=>loadContinuity(),pending || !!view.busy));
+    if (data) {
+      const checks=arr(data.result.checks);
+      if (data.result.checkStatus==='skipped_timeline') {
+        details.append(el('p','В указании есть признак воспоминания, альтернативы или другого времени. Проверку по текущему состоянию пропустили.','brain-hint'));
+      } else if (!checks.length) {
+        details.append(el('p',stale ? 'В прошлой проверке явных противоречий не найдено.' :
+          'Локальная проверка не нашла явных противоречий. Это не гарантия совпадения с каноном.','brain-hint'));
+      } else {
+        const list=el('ul','','brain-records');
+        for (const check of checks.slice(0,6)) {
+          const li=el('li');
+          li.append(el('strong',check.message || check.key));
+          if (check.before?.value) li.append(el('p','Было: '+check.before.value));
+          if (check.after?.value) li.append(el('p',(check.sourceType==='draft_prompt' ? 'В указании: ' : 'В черновике: ')+check.after.value));
+          appendTypedSource(li,check.before);
+          list.append(li);
+        }
+        details.append(list);
+        if (checks.length>6) details.append(el('p','Показано 6 из '+checks.length+' замечаний.','brain-hint'));
+      }
+    }
+    content.append(details);
+  }
   function renderGraph(autoload) {
     const controls=el('div','','brain-controls');
     const scoped=button(full ? 'Только текущая сцена' : 'Весь роман',()=>{
@@ -301,6 +511,7 @@
     if (stale) content.append(el('p','Указание изменилось; показана предыдущая карта.','brain-hint'));
     if (graph) mapGraph(graph.data);
     else if (autoload && !pending && !error && !characterRequest) loadGraph();
+    renderTimeline();
   }
   function renderMemory() {
     const data=memory?.data || view.context;
@@ -321,6 +532,7 @@
     else if (graph) details.append(el('p','Подтверждённых изменений канона пока нет.','brain-hint'));
     else details.append(button('Загрузить историю',loadGraph,pending || !!view.busy));
     content.append(details);
+    renderSearch(); renderThreads(); renderChecks();
   }
   function renderGrowth(autoload) {
     const growth=growthState || view.growth || {};
@@ -359,9 +571,17 @@
         ' из '+applications.length+' показанных генераций. Это не оценка всей сцены.','brain-hint'));
       if (applications.length) detail.append(el('p','Применяли в черновиках: '+applications.map(x=>x.generation).join(', ')+'.','brain-hint'));
       if (lesson.comparison) {
-        const {baseline,with_lesson,check}=lesson.comparison;
-        if (typeof baseline==='string' && baseline) detail.append(el('p','До урока: '+baseline));
-        if (typeof with_lesson==='string' && with_lesson) detail.append(el('p','С уроком: '+with_lesson));
+        const {baseline,with_lesson,check,observed}=lesson.comparison;
+        if (observed?.before && observed?.with_lesson) {
+          const count=group=>group.present+' из '+group.total;
+          detail.append(el('p','Оборот встречался: до урока '+count(observed.before)+
+            ' сохранённых генераций; с уроком '+count(observed.with_lesson)+
+            '. Это наблюдение по текстам, не доказательство эффекта и не оценка качества.','brain-hint'));
+        } else if (observed===null) {
+          detail.append(el('p','Сравнение появится, когда будет минимум по две сохранённые генерации до и с применением урока.','brain-hint'));
+        }
+        if (typeof baseline==='string' && baseline) detail.append(el('p','Пример без урока: '+baseline));
+        if (typeof with_lesson==='string' && with_lesson) detail.append(el('p','Пример с уроком: '+with_lesson));
         if (typeof check==='string' && check) detail.append(el('p','Как проверить: '+check));
       }
       const actions=lesson.status==='todo' || lesson.status==='undone' ? ['activate','dismiss'] :
@@ -391,6 +611,7 @@
     if (mode==='graph') renderGraph(autoload);
     else if (mode==='memory') renderMemory();
     else renderGrowth(autoload);
+    if (autoload) warmContinuity();
   }
   window.tenBookBrain = {
     update(next) {
@@ -399,11 +620,13 @@
       const revisionChanged=next?.revision!==view?.revision || next?.version!==view?.version;
       if (moved) {
         characterRequest=null; characterNotice='';
+        continuity={next:null,timeline:null}; timelinePoint=''; pairFilter=''; searchQuery=''; searchReport=null;
         serial++; pending=false; full=false; mode='graph'; picked=null; graph=null; memory=null; growthState=null; error=''; expanded.clear();
         anchor.open=false;
         content.replaceChildren();
       }
       if (!moved && next && revisionChanged) {
+        if (view?.version!==next.version) { continuity={next:null,timeline:null}; searchReport=null; }
         serial++; pending=false; graph=null; growthState=null; memory=null; error='';
       }
       if (!moved && next && view?.context!==next.context) memory=null;

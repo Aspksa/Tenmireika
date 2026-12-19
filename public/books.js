@@ -252,8 +252,14 @@ function booksRenderBrain() {
   const id=book.book.id;
   ui.update({
     id,title:book.book.title,busy:booksBusy,context:sceneState.context,
+    parts:book.parts.map(({id,chapter,title})=>({id,chapter,title})),
     generation:book.draft?.generation_id,revision:book.draft?.revision,version:book.book.version,
-    form:()=>{const {prompt,pov,text}=booksFormValue();return {prompt,pov,text};},
+    form:()=>{
+      const {prompt,pov,text}=booksFormValue();
+      let facts={};
+      try { facts=booksPayload().facts; } catch {}
+      return {prompt,pov,text,facts};
+    },
     api:(action,body={})=>{
       if (booksCurrent?.book.id!==id) return Promise.reject(new Error('Роман уже сменился.'));
       return api('books',{...body,id,action,revision:booksCurrent.draft?.revision});
@@ -279,9 +285,33 @@ function clearScenePlan() {
   $('bookSceneSourceList').replaceChildren();
   $('bookScenePayload').textContent='';
   $('bookSceneInstruction').textContent='';
+  $('bookSceneContinuity').hidden=true;
+  $('bookSceneContinuityList').replaceChildren();
 }
 function scenePlanInput(plan) {
   return {...plan.input,omit:[...plan.omit].sort()};
+}
+function renderScenePreflight(checks) {
+  const panel=$('bookSceneContinuity'), list=$('bookSceneContinuityList');
+  panel.hidden=!checks.length;
+  panel.open=false;
+  list.replaceChildren();
+  $('bookSceneContinuityTitle').textContent='Проверить связь с книгой · '+checks.length;
+  for (const row of checks) {
+    const item=element('li');
+    item.append(element('strong',row.key),element('p',row.message));
+    if (row.before?.value) item.append(element('small','В каноне: '+row.before.value));
+    if (row.after?.value) item.append(element('small','В черновике: '+row.after.value));
+    const ref=row.before?.source;
+    if (ref?.partId) {
+      const button=element('button','К части-источнику','books-action books-quiet');
+      button.type='button';
+      const id=booksCurrent?.book.id;
+      button.onclick=()=>booksOpenSource(id,ref);
+      item.append(button);
+    }
+    list.append(item);
+  }
 }
 async function refreshScenePlan(plan,initial=false) {
   const request = ++plan.request;
@@ -301,6 +331,7 @@ async function refreshScenePlan(plan,initial=false) {
   if (scenePlan!==plan || request!==plan.request) return;
   plan.token=response.token;
   if (initial) {
+    renderScenePreflight(response.checks || []);
     const list=$('bookSceneSourceList');
     list.replaceChildren();
     for (const choice of response.choices) {

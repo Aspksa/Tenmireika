@@ -4,6 +4,7 @@ import json
 import re
 from uuid import uuid4
 
+import book_continuity
 import book_graph
 import book_growth
 import book_rag
@@ -241,6 +242,7 @@ def prepare_scene(current, draft, keep=(), omit=(), habits=()):
         'Факты — только изменения, прямо подтверждаемые новой сценой, не пересказ. '
         'Для уже известных фактов сохраняй те же имена полей. Используй устойчивые ключи '
         'Если сцена установила новую связь, запиши «Родство · Кто · С кем», «Боится · Кто · Кого» или «Причина · Событие · Итог». '
+        'Если сама сцена явно открывает или закрывает сюжетную нить, запиши «Начало линии · Название» или «Конец линии · Название». Не выдумывай закрытие. '
         'Для новых знаний используй «Знает · Имя · Тема» или «Не знает · Имя · Тема» только когда это явно показано. '
         'Для физических состояний используй «Место · Имя», «Предмет · Название», «Время · Линия», '
         '«Маскировка · Имя» или «Состояние · Имя». Не считай, что персонаж знает то, чего нет '
@@ -322,7 +324,7 @@ def handle(db, data, completion=None):
                        (ident,field(data,'title',120,required=True),field(data,'premise',4000)))
         return state(db,ident)
     if action not in ('get','save','generate','accept','acceptEdited','capture','sceneContext','sceneImpact',
-                      'bookGraph','bookGrowth','growthFeedback','growthLesson','scenePreview'):
+                      'bookGraph','bookGrowth','growthFeedback','growthLesson','scenePreview','bookContinuity','bookSearch'):
         raise BookError(400,'Неизвестная команда для романа.')
     ident = field(data,'id',32,required=True)
     current = state(db,ident)
@@ -337,6 +339,19 @@ def handle(db, data, completion=None):
             draft = dict(previous,prompt=cue[0],pov=cue[1],text=cue[2])
             return book_graph.inspect(dict(current,draft=draft),*cue,full=data.get('full') is True)
         return scene_context(current,*cue)
+    if action=='bookSearch':
+        query=field(data,'query',500,required=True)
+        graph=book_graph.inspect(current,prompt=query,full=True)
+        return book_rag.search(current,query,graph)
+    if action=='bookContinuity':
+        previous=current['draft'] or {}
+        prompt=field(data,'prompt',4000,previous.get('prompt',''))
+        proposed=fact_map(data.get('facts',previous.get('facts',{})))
+        try:
+            return book_continuity.inspect(current,slot,before=data.get('before'),after=data.get('after') is True,
+                                           prompt=prompt,facts=proposed)
+        except ValueError as error:
+            raise BookError(400,str(error)) from None
     if action=='bookGrowth':
         return book_growth.state(db,ident)
     if action in ('growthFeedback','growthLesson'):
@@ -371,7 +386,8 @@ def handle(db, data, completion=None):
         keep=[line for line in lines(db,ident) if line in draft['text']]
         prepared=prepare_scene(current,draft,keep,omissions(data),book_growth.active_rules(db,ident))
         messages,choices,memory,merge,_=prepared
-        return dict(token=preview_digest(current,messages),choices=choices,
+        continuity=book_continuity.inspect(current,slot,prompt=draft['prompt'],facts=draft['facts'])
+        return dict(checks=continuity['checks'],token=preview_digest(current,messages),choices=choices,
                     body=messages[-1]['content'],instruction=messages[0]['content'],continuation=merge,
                     protected=len(prepared[-1].get('protected_excerpts',[])),activeLessons=len(prepared[-1].get('author_style_habits',[])))
     if action=='acceptEdited':
